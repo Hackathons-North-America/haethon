@@ -7,12 +7,12 @@ import { useEffect, useId, useRef, useState, type ElementType } from "react";
 import {
   Building2,
   CalendarDays,
-  CircleUser,
   LogIn,
   LogOut,
   Menu,
   PlusSquare,
   Search,
+  Settings,
   ShieldCheck,
   UserRound,
 } from "lucide-react";
@@ -30,8 +30,6 @@ type NavLink = {
   icon: ElementType;
   label: string;
   requiresAuth?: boolean;
-  /** Only the exact path counts as active, not its sub-pages. */
-  exact?: boolean;
   /** Menu-only callout text. A link with one renders as a featured block
       between dividers (Airbnb's "Become a host" row) instead of a plain row. */
   description?: string;
@@ -55,8 +53,9 @@ function buildLinks({
     ...(isAdmin ? [{ href: "/admin", icon: ShieldCheck, label: "Admin" }] : []),
     { href: "/hackathons", icon: Search, label: "Search" },
     { href: "/my", icon: CalendarDays, label: "My Hackathons", requiresAuth: true },
-    { href: "/account", icon: CircleUser, label: "My Profile", requiresAuth: true, exact: true },
-    // Account settings live on the avatar circle, so the menu only needs Login.
+    // The hacker profile lives on the avatar circle; the menu holds Clerk's
+    // account settings (and Login when signed out).
+    { href: "/account/settings", icon: Settings, label: "Account settings", requiresAuth: true },
     ...(isSignedIn ? [] : [{ href: "/sign-in", icon: LogIn, label: "Login" }]),
     {
       href: "/submit",
@@ -70,19 +69,19 @@ function buildLinks({
 }
 
 /* The active link is the one whose href is the longest matching prefix of the
-   current path. An `exact` link only matches itself, so /account/settings
-   (reached from the avatar) doesn't highlight My Profile. */
+   current path, so Clerk's sub-pages (/account/settings/security) still
+   highlight Account settings. */
 function activeHrefFor(links: NavLink[], pathname: string) {
   return links
-    .filter(({ exact, href }) => pathname === href || (!exact && pathname.startsWith(`${href}/`)))
+    .filter(({ href }) => pathname === href || pathname.startsWith(`${href}/`))
     .sort((a, b) => b.href.length - a.href.length)[0]?.href;
 }
 
 const circleButton =
   "grid size-11 shrink-0 place-items-center rounded-full transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-pine";
 
-/* Initial-in-a-circle avatar, like Airbnb's; it opens account settings (the
-   profile itself is My Profile in the menu). Signed-out visitors get a person
+/* Initial-in-a-circle avatar, like Airbnb's; it opens the hacker profile
+   (Clerk's account settings are in the menu). Signed-out visitors get a person
    glyph that leads to sign-in instead. */
 function ProfileCircle({ isSignedIn }: { isSignedIn: boolean | undefined }) {
   const { user } = useUser();
@@ -103,9 +102,9 @@ function ProfileCircle({ isSignedIn }: { isSignedIn: boolean | undefined }) {
 
   return (
     <Link
-      aria-label="Account settings"
+      aria-label="My profile"
       className={`${circleButton} bg-moss/20 text-[15px] font-semibold text-pine hover:bg-moss/30`}
-      href="/account/settings"
+      href="/account"
     >
       {initial || <UserRound aria-hidden="true" className="size-5" />}
     </Link>
