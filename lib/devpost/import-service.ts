@@ -457,6 +457,10 @@ export async function importDevpostItems(input: {
 
     if (created) {
       summary.createdHackathonCount += 1;
+      // Pin the item to its new record straight away. The steps below aren't
+      // atomic, so if one fails the item stays pending, and a retry must reuse
+      // this hackathon rather than create a second copy of it.
+      await db.update(importItems).set({ matchedHackathonId: hackathonId }).where(eq(importItems.id, item.id));
     }
 
     const isWin = payload.awards.length > 0;
