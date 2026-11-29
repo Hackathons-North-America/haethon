@@ -85,12 +85,14 @@ export default async function AccountPage() {
       ? `Latest ${profileData.attendedRows.length} of ${attendedCount}`
       : null;
 
+  const attendedEmpty = profileData.attendedRows.length === 0;
+
   return (
     <main className="min-h-[calc(100vh-80px)] px-4 pb-16 pt-8 sm:px-8 sm:pt-12 lg:px-12">
       {/* Same column and section order as the public /p/<username> page, so
           the owner sees what visitors see, plus owner actions and empty
           states that point at where to fill each section in. */}
-      <div className="mx-auto w-full max-w-[760px] space-y-10">
+      <div className="mx-auto w-full max-w-[760px] space-y-12 sm:space-y-14">
         {/* The sections are server-rendered and passed through the client
             editor, which hides them while the edit form is open. */}
         <AccountProfileEditor
@@ -99,6 +101,29 @@ export default async function AccountPage() {
           username={user.username}
           values={values}
         >
+          {/* The import button moves into the centered empty state when
+              there is nothing to list, so only one instance is mounted. */}
+          <ProfileSection
+            aside={
+              attendedEmpty ? undefined : (
+                <div className="flex flex-wrap items-center justify-end gap-x-3 gap-y-1">
+                  {attendedSummary ? <span>{attendedSummary}</span> : null}
+                  <AccountDevpostImportButton state={devpostImport} />
+                </div>
+              )
+            }
+            id="hackathons-attended"
+            title="Hackathons attended"
+          >
+            <AttendedHackathonsTable
+              emptyAction={<AccountDevpostImportButton outlined state={devpostImport} />}
+              emptyText="Hackathons you attend will appear here. Mark events as attended in My hackathons, or import them from Devpost."
+              rows={profileData.attendedRows}
+            />
+          </ProfileSection>
+
+          <ProfileActivity latestAttended={profileData.latestAttended} years={profileData.yearActivity} />
+
           <ProfilePinnedSection
             empty={
               <p className="text-sm text-ink/55">
@@ -116,24 +141,6 @@ export default async function AccountPage() {
             emptyText="Add the languages and frameworks you know with Edit profile to show them here."
             skills={skills}
           />
-
-          <ProfileActivity latestAttended={profileData.latestAttended} years={profileData.yearActivity} />
-
-          <ProfileSection
-            aside={
-              <div className="flex flex-wrap items-center justify-end gap-x-3 gap-y-1">
-                {attendedSummary ? <span>{attendedSummary}</span> : null}
-                <AccountDevpostImportButton state={devpostImport} />
-              </div>
-            }
-            id="hackathons-attended"
-            title="Hackathons attended"
-          >
-            <AttendedHackathonsTable
-              emptyText="Hackathons you attend will appear here. Mark events as attended in My hackathons, or import them from Devpost."
-              rows={profileData.attendedRows}
-            />
-          </ProfileSection>
         </AccountProfileEditor>
       </div>
     </main>

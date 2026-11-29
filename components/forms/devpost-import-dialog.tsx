@@ -83,12 +83,18 @@ function handlesMatch(first: string | null | undefined, second: string | null | 
   return Boolean(first && second && first.toLowerCase() === second.toLowerCase());
 }
 
+const defaultTriggerClassName =
+  "inline-flex min-h-11 items-center justify-center gap-2 rounded-full px-5 text-sm font-medium text-ink transition-colors hover:bg-pine hover:text-paper focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-pine";
+
 export function DevpostImportDialog({
   initialState,
   onProfileSaved,
+  triggerClassName = defaultTriggerClassName,
 }: {
   initialState: DevpostImportState;
   onProfileSaved: (devpostUrl: string) => void;
+  /** Replaces the default quiet trigger, e.g. with an outlined pill. */
+  triggerClassName?: string;
 }) {
   const router = useRouter();
   const [isOpen, setIsOpen] = useState(false);
@@ -302,7 +308,7 @@ export function DevpostImportDialog({
       <button
         type="button"
         onClick={openDialog}
-        className="inline-flex min-h-11 items-center justify-center gap-2 rounded-full px-5 text-sm font-medium text-ink transition-colors hover:bg-pine hover:text-paper focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-pine"
+        className={triggerClassName}
       >
         <Download aria-hidden="true" className="size-4" />
         Import from Devpost

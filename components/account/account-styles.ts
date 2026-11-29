@@ -12,6 +12,9 @@ export const primaryButtonClassName = `${buttonBase} bg-pine px-4 text-paper hov
 
 export const secondaryButtonClassName = `${buttonBase} ${secondarySkin} px-4`;
 
+/** A quiet text button (no fill, no border), for the profile's header actions. */
+export const ghostButtonClassName = `${buttonBase} px-3 font-medium text-ink hover:bg-ink/[0.05]`;
+
 /** A 44px square icon-only button; give it an aria-label and a title. */
 export const iconButtonClassName = `${buttonBase} ${secondarySkin} size-11`;
 

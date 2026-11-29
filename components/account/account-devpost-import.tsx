@@ -4,7 +4,7 @@ import { useRouter } from "next/navigation";
 import { useTransition } from "react";
 import { BadgeCheck } from "lucide-react";
 
-import { cardClassName } from "@/components/account/account-styles";
+import { cardClassName, secondaryButtonClassName } from "@/components/account/account-styles";
 import { DevpostImportDialog, type DevpostImportState } from "@/components/forms/devpost-import-dialog";
 
 /**
@@ -19,13 +19,21 @@ import { DevpostImportDialog, type DevpostImportState } from "@/components/forms
  * Only one instance is mounted at a time: the card's while editing, the
  * attended section's otherwise (that section is hidden while editing).
  */
-export function AccountDevpostImportButton({ state }: { state: DevpostImportState }) {
+export function AccountDevpostImportButton({
+  state,
+  outlined = false,
+}: {
+  state: DevpostImportState;
+  /** An outlined pill, for the centered empty state of Hackathons attended. */
+  outlined?: boolean;
+}) {
   const router = useRouter();
   const [, startTransition] = useTransition();
 
   return (
     <DevpostImportDialog
       initialState={state}
+      triggerClassName={outlined ? secondaryButtonClassName : undefined}
       onProfileSaved={() => {
         startTransition(() => router.refresh());
       }}
