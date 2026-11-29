@@ -1,5 +1,8 @@
 import Link from "next/link";
+import { ArrowRight } from "lucide-react";
 
+import { CatalogDemo } from "@/components/landing/catalog-demo";
+import { LANDING_DEMO } from "@/components/landing/catalog-demo-data";
 import { HeroToolbox } from "@/components/landing/hero-toolbox";
 import { LandingNav } from "@/components/landing/landing-nav";
 import { TypewriterWord } from "@/components/landing/typewriter-word";
@@ -9,7 +12,8 @@ const heroAudiences = ["Student", "Corporate", "Professional"] as const;
 
 export default function Home() {
   // Signed-in visitors are redirected into the app by the proxy, keeping this
-  // page fully static.
+  // page fully static. The catalog demo's cards are frozen in
+  // components/landing/catalog-demo-data.ts for the same reason.
   return (
     <main className="min-h-screen overflow-x-clip bg-surface text-ink">
       {/* The sky's height is chosen so the dome's peak crosses the toolbox
@@ -59,6 +63,30 @@ export default function Home() {
           </Link>
         </section>
       </div>
+
+      {/* Text on one side, the real catalog working on the other. Stacks
+          below lg with the text first. */}
+      <section aria-labelledby="catalog-demo-heading" className="px-4 pb-32 sm:px-6">
+        <div className="mx-auto grid max-w-[1400px] items-center gap-10 p-6 sm:p-10 lg:grid-cols-[minmax(0,5fr)_minmax(0,11fr)] lg:gap-14 lg:p-12">
+          <div className="max-w-[32rem] lg:pl-2">
+            <h2 className="text-[22px] font-medium leading-[1.2] tracking-[-0.02em] sm:text-[30px]" id="catalog-demo-heading">
+              Every hackathon, one list
+            </h2>
+            <p className="mt-1 text-[22px] leading-[1.2] tracking-[-0.02em] text-ink/55 sm:text-[30px]">
+              Filter by country, date, and format across the US and Canada, and upvote the events worth showing up for.
+            </p>
+            <Link
+              className="group mt-7 inline-flex items-center gap-1.5 text-[18px] font-medium text-ember focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-ember"
+              href="/hackathons"
+            >
+              Explore the catalog
+              <ArrowRight aria-hidden="true" className="size-[18px] transition-transform group-hover:translate-x-0.5" />
+            </Link>
+          </div>
+
+          <CatalogDemo data={LANDING_DEMO} />
+        </div>
+      </section>
     </main>
   );
 }
