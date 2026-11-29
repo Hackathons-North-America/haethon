@@ -1,6 +1,10 @@
 import { clerkMiddleware, createRouteMatcher } from "@clerk/nextjs/server";
 import { NextResponse } from "next/server";
 
+/* Clerk's account settings share the /account/<segment> shape with the
+   public profiles above, so they are re-protected explicitly. */
+const isAccountSettingsRoute = createRouteMatcher(["/account/settings(.*)"]);
+
 const isPublicRoute = createRouteMatcher([
   "/",
   "/about",
@@ -10,6 +14,9 @@ const isPublicRoute = createRouteMatcher([
   // Shared hacker profiles. The unguessable token in the path is the
   // credential, so these render for signed-out visitors.
   "/p/(.*)",
+  // Hacker profiles. Visitors see the public part; the page itself decides
+  // whether the viewer is the owner. Settings below are carved back out.
+  "/account/:username",
   "/sign-in(.*)",
   "/sign-up(.*)",
   "/api/health",
@@ -33,7 +40,7 @@ export default clerkMiddleware(async (auth, req) => {
     }
   }
 
-  if (!isPublicRoute(req)) {
+  if (!isPublicRoute(req) || isAccountSettingsRoute(req)) {
     await auth.protect();
   }
 });

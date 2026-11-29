@@ -1,13 +1,10 @@
-import Image from "next/image";
 import { ComponentType } from "react";
-import { ArrowUpRight, Globe } from "lucide-react";
+import { Globe } from "lucide-react";
 import { FaLinkedin } from "react-icons/fa6";
 import { SiDevpost, SiGithub, SiInstagram, SiX } from "react-icons/si";
 
-import { getInitials, ProfileSection, ProfileStatusPill } from "@/components/profile/profile-primitives";
-import { profileFocusRingClassName, winnerTextClassName } from "@/components/profile/profile-styles";
-import { formatDateRange } from "@/lib/hackathons/card-format";
-import { hackathonLogoSrc } from "@/lib/hackathons/logo-hosts";
+import { PinnedHackathonCard } from "@/components/profile/pinned-hackathon-card";
+import { ProfileSection } from "@/components/profile/profile-primitives";
 import type { PinnedProfileItem } from "@/lib/profile/profile-page-data";
 import { safeExternalUrl } from "@/lib/validations/social";
 
@@ -115,7 +112,7 @@ export function ProfilePinnedSection({
   return (
     <ProfileSection aside={items.length ? "Wins & highlights" : undefined} id="pinned" title="Pinned">
       {items.length ? (
-        <ul className="grid gap-3 sm:grid-cols-2">
+        <ul className="grid gap-4 sm:grid-cols-2 sm:gap-5">
           {items.map((item) => (
             <li className="min-w-0" key={item.id}>
               <PinnedHackathonCard item={item} />
@@ -126,63 +123,5 @@ export function ProfilePinnedSection({
         empty
       )}
     </ProfileSection>
-  );
-}
-
-function PinnedHackathonCard({ item }: { item: PinnedProfileItem }) {
-  const devpostUrl = safeExternalUrl(item.devpostUrl);
-
-  return (
-    <article className="flex h-full gap-3.5 rounded-2xl border border-ink/10 bg-surface p-4">
-      <div className="relative size-14 shrink-0 overflow-hidden rounded-xl border border-ink/10 bg-paper">
-        {item.imageUrl ? (
-          <Image
-            alt=""
-            className="object-cover"
-            fill
-            sizes="56px"
-            src={hackathonLogoSrc(item.hackathonId, item.imageUrl)}
-            unoptimized
-          />
-        ) : (
-          // No image: a hackathon-specific initials tile rather than a generic icon.
-          <div aria-hidden="true" className="grid size-full place-items-center bg-pine-soft">
-            <span className="text-base font-semibold tracking-tight text-pine">
-              {getInitials(item.hackathonName) || "HN"}
-            </span>
-          </div>
-        )}
-      </div>
-
-      <div className="flex min-w-0 flex-1 flex-col">
-        <div className="flex items-start justify-between gap-2">
-          <h3 className="min-w-0 truncate font-semibold text-ink" title={item.hackathonName}>
-            {item.hackathonName}
-          </h3>
-          {item.isWin ? <ProfileStatusPill status="winner" /> : null}
-        </div>
-        <p className="mt-0.5 text-sm text-ink/55">{formatDateRange(item.startsAt, item.endsAt)}</p>
-        <p
-          className={`mt-1 line-clamp-2 text-sm ${item.isWin ? `font-medium ${winnerTextClassName}` : "text-ink/70"}`}
-        >
-          {item.detail}
-        </p>
-        <div className="mt-auto flex flex-wrap items-center gap-x-3 gap-y-1 pt-2 text-xs text-ink/55">
-          <ProfileStatusPill status={item.tier === "verified" ? "verified" : "self_reported"} />
-          {devpostUrl ? (
-            <a
-              className={`-my-3 inline-flex min-h-11 items-center gap-0.5 rounded-sm font-semibold text-pine hover:underline hover:underline-offset-4 ${profileFocusRingClassName}`}
-              href={devpostUrl}
-              rel="noreferrer nofollow"
-              target="_blank"
-            >
-              Devpost
-              <ArrowUpRight aria-hidden="true" className="size-3.5" />
-              <span className="sr-only"> project for {item.hackathonName}</span>
-            </a>
-          ) : null}
-        </div>
-      </div>
-    </article>
   );
 }

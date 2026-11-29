@@ -9,6 +9,9 @@ export type SessionMetadata = {
   /* The app's own users.id, mirrored into Clerk publicMetadata so read paths
      can resolve it from the session token without a database query. */
   appUserId?: string;
+  /* users.username, mirrored the same way so the browser-rendered nav can
+     link to /account/<username> without asking the server. */
+  appUsername?: string;
 };
 
 const APP_ROLES = new Set<string>(["user", "admin", "organizer", "sponsor"]);
@@ -25,6 +28,13 @@ export function roleFromSessionClaims(sessionClaims: unknown): AppRole {
   const metadata = (sessionClaims as { metadata?: SessionMetadata } | null | undefined)?.metadata;
 
   return (metadata?.role ?? "user") as AppRole;
+}
+
+/** The app's permanent profile handle from session claims, when mirrored. */
+export function usernameFromSessionClaims(sessionClaims: unknown): string | undefined {
+  const username = (sessionClaims as { metadata?: SessionMetadata } | null | undefined)?.metadata?.appUsername;
+
+  return typeof username === "string" && username ? username : undefined;
 }
 
 export function isAdminRole(role: AppRole) {

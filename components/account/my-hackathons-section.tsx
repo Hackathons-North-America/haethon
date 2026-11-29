@@ -1,24 +1,18 @@
-import type { Metadata } from "next";
-import Link from "next/link";
-import { redirect } from "next/navigation";
-import { and, asc, eq, ne, or } from "drizzle-orm";
-import { ArrowRight } from "lucide-react";
+import { and, asc, eq, ne, or, sql } from "drizzle-orm";
 
+import { AccountDevpostImportButton } from "@/components/account/account-devpost-import";
+import type { DevpostImportState } from "@/components/forms/devpost-import-dialog";
 import { MyUpcomingList } from "@/components/my/my-upcoming-list";
 import type { PipelineStage, UpcomingItem } from "@/components/my/my-upcoming-list";
 import { myGroupLabelClassName, myListPanelClassName, mySectionTitleClassName, myTextLinkClassName } from "@/components/my/my-styles";
 import { PastHackathonRow } from "@/components/my/past-hackathon-row";
 import type { PastItem } from "@/components/my/past-hackathon-row";
-import { getCurrentUserId } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { hackathonDates, hackathonLocations, hackathons, userHackathons } from "@/lib/db/schema";
+import { VERIFIED_ATTENDANCE_SOURCES } from "@/lib/hackathons/attendance-rules";
+import { evaluateCheckinWindow } from "@/lib/hackathons/checkin";
 import { formatDateRange, formatLocation } from "@/lib/hackathons/card-format";
-import { discordLinkSql, voteFieldsSql, voteStateFromRow } from "@/lib/hackathons/row-extras";
-
-export const metadata: Metadata = {
-  title: "My Hackathons | Hackathons North America",
-  description: "Track where you stand with every hackathon, from Interested to Attending.",
-};
+import { discordLinkSql } from "@/lib/hackathons/row-extras";
 
 type MyRow = {
   id: string;
@@ -38,9 +32,7 @@ type MyRow = {
   startsAt: Date | null;
   endsAt: Date | null;
   discordUrl: string | null;
-  upvotes: number;
-  downvotes: number;
-  viewerVote: number | null;
+  attendanceVerified: boolean;
 };
 
 const pipelineStages: readonly string[] = ["interested", "applied", "attending"] satisfies PipelineStage[];
@@ -117,12 +109,25 @@ function toUpcomingItem(row: MyRow, now: Date): UpcomingItem {
     location: formatLocation(row),
     countdown: countdown(row.startsAt, row.endsAt, now),
     discordUrl: row.discordUrl,
-    endsAt: row.endsAt?.toISOString() ?? null,
-    vote: voteStateFromRow(row),
   };
 }
 
-function toPastItem(row: MyRow): PastItem {
+/* Whether an organizer, an admin or the system has verified the viewer's
+   attendance: the same sources that make a profile row "Verified". Probes
+   user_hackathon_attendance_unique_idx (user_id, hackathon_id, …). */
+function attendanceVerifiedSql(userId: string) {
+  return sql<boolean>`exists (
+    select 1 from user_hackathon_attendance_days a
+    where a.user_id = ${userId}
+      and a.hackathon_id = "hackathons"."id"
+      and a.source in (${sql.join(
+        VERIFIED_ATTENDANCE_SOURCES.map((source) => sql`${source}`),
+        sql`, `
+      )})
+  )`;
+}
+
+function toPastItem(row: MyRow, now: Date): PastItem {
   return {
     userHackathonId: row.id,
     hackathonId: row.hackathonId,
@@ -135,20 +140,33 @@ function toPastItem(row: MyRow): PastItem {
     awardName: row.awardName,
     devpostUrl: row.devpostUrl,
     isPinned: row.isPinned,
+    attendanceVerified: row.attendanceVerified,
+    // Organizer check-in codes redeem only inside this window; outside it the
+    // row doesn't offer them.
+    checkinOpen: evaluateCheckinWindow({ startsAt: row.startsAt, endsAt: row.endsAt, now }).allowed,
   };
 }
 
-export default async function MyHackathonsPage() {
-  const userId = await getCurrentUserId();
-
-  if (!userId) {
-    redirect("/sign-in");
-  }
-
-  /* The whole page in one statement. Each row's Discord link and vote state
-     are index probes per row over a list that is only ever one person's
+/**
+ * The owner-only half of /account/<username>, formerly the /my page: the
+ * dated Upcoming list (Interested → Applied → Attending) and the Past list.
+ * Callers render it only after checking that the viewer owns the page.
+ *
+ * Past always renders for the owner, even empty, because it carries the
+ * Devpost import: imports land there as attended hackathons.
+ */
+export async function MyHackathonsSection({
+  userId,
+  devpostImport,
+}: {
+  userId: string;
+  /** Started by the page alongside the profile, so it's usually settled. */
+  devpostImport: Promise<DevpostImportState>;
+}) {
+  /* The whole section in one statement. Each row's Discord link and
+     verified-attendance flag are index probes per row over a list that is only ever one person's
      pipeline, so they ride along rather than needing a second round trip. */
-  const rows: MyRow[] = await db
+  const rowsQuery = db
     .select({
       id: userHackathons.id,
       applicationStatus: userHackathons.applicationStatus,
@@ -167,7 +185,7 @@ export default async function MyHackathonsPage() {
       startsAt: hackathonDates.startsAt,
       endsAt: hackathonDates.endsAt,
       discordUrl: discordLinkSql,
-      ...voteFieldsSql(userId),
+      attendanceVerified: attendanceVerifiedSql(userId),
     })
     .from(userHackathons)
     .innerJoin(hackathons, eq(hackathons.id, userHackathons.hackathonId))
@@ -180,6 +198,7 @@ export default async function MyHackathonsPage() {
       )
     )
     .orderBy(asc(hackathonDates.startsAt));
+  const [rows, devpostState]: [MyRow[], DevpostImportState] = await Promise.all([rowsQuery, devpostImport]);
 
   const now = new Date();
   const upcoming: UpcomingItem[] = [];
@@ -197,81 +216,53 @@ export default async function MyHackathonsPage() {
 
   pastRows.sort((a, b) => (b.endsAt?.getTime() ?? 0) - (a.endsAt?.getTime() ?? 0));
 
-  const past = pastRows.map(toPastItem);
+  const past = pastRows.map((row) => toPastItem(row, now));
   /* Ended hackathons the viewer never confirmed lead the Past section so the
      "did you go?" question gets answered; the rest is their history. */
   const needsCheckIn = past.filter((item) => item.status === "ended");
   const history = past.filter((item) => item.status !== "ended");
-  const attendedCount = history.length;
-  const winCount = history.filter((item) => item.status === "won").length;
-
-  const stats = [
-    { label: "upcoming", value: upcoming.length },
-    { label: "attended", value: attendedCount },
-    ...(winCount ? [{ label: winCount === 1 ? "win" : "wins", value: winCount }] : []),
-  ];
 
   return (
-    <main className="min-h-screen px-4 pb-20 pt-10 sm:px-8 sm:pt-14 lg:px-12">
-      <div className="mx-auto w-full max-w-[920px]">
-        <header className="flex flex-wrap items-end justify-between gap-x-6 gap-y-4">
-          <div className="min-w-0">
-            <h1 className="text-3xl font-semibold tracking-tight text-ink sm:text-4xl">My hackathons</h1>
-            <p className="mt-2 flex flex-wrap items-center gap-x-2 text-sm text-ink/55">
-              {stats.map((stat, index) => (
-                <span className="inline-flex items-center gap-2" key={stat.label}>
-                  {index > 0 ? (
-                    <span aria-hidden="true" className="text-ink/25">
-                      ·
-                    </span>
-                  ) : null}
-                  <span>
-                    <span className="font-semibold tabular-nums text-ink">{stat.value}</span> {stat.label}
-                  </span>
-                </span>
-              ))}
-            </p>
-          </div>
-          <Link className={myTextLinkClassName} href="/hackathons">
-            Browse hackathons
-            <ArrowRight aria-hidden="true" className="size-4" />
-          </Link>
-        </header>
+    <>
+      <MyUpcomingList items={upcoming} />
 
-        <div className="mt-10">
-          <MyUpcomingList items={upcoming} />
+      <section aria-labelledby="past-title" className="scroll-mt-24" id="past">
+        <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+          <h2 className={mySectionTitleClassName} id="past-title">
+            Past {past.length ? <span className="font-normal tabular-nums text-ink/40">{past.length}</span> : null}
+          </h2>
+          <AccountDevpostImportButton state={devpostState} triggerClassName={myTextLinkClassName} />
         </div>
 
-        {past.length ? (
-          <section aria-labelledby="my-past-heading" className="mt-14">
-            <h2 className={mySectionTitleClassName} id="my-past-heading">
-              Past <span className="font-normal tabular-nums text-ink/40">{past.length}</span>
-            </h2>
-
-            {needsCheckIn.length ? (
-              <div className="mt-6">
-                <h3 className={`${myGroupLabelClassName} mb-1`}>Did you go?</h3>
-                <ul className={myListPanelClassName}>
-                  {needsCheckIn.map((item) => (
-                    <PastHackathonRow item={item} key={item.userHackathonId} />
-                  ))}
-                </ul>
-              </div>
-            ) : null}
-
-            {history.length ? (
-              <div className={needsCheckIn.length ? "mt-10" : "mt-6"}>
-                {needsCheckIn.length ? <h3 className={`${myGroupLabelClassName} mb-1`}>History</h3> : null}
-                <ul className={myListPanelClassName}>
-                  {history.map((item) => (
-                    <PastHackathonRow item={item} key={item.userHackathonId} />
-                  ))}
-                </ul>
-              </div>
-            ) : null}
-          </section>
+        {past.length === 0 ? (
+          <p className="mt-4 border-y border-ink/10 py-10 text-sm text-ink/55">
+            Hackathons you&apos;ve been to will show up here once they end. Already been to some? Import them from
+            Devpost.
+          </p>
         ) : null}
-      </div>
-    </main>
+
+        {needsCheckIn.length ? (
+          <div className="mt-6">
+            <h3 className={`${myGroupLabelClassName} mb-1`}>Did you go?</h3>
+            <ul className={myListPanelClassName}>
+              {needsCheckIn.map((item) => (
+                <PastHackathonRow item={item} key={item.userHackathonId} />
+              ))}
+            </ul>
+          </div>
+        ) : null}
+
+        {history.length ? (
+          <div className={needsCheckIn.length ? "mt-10" : "mt-6"}>
+            {needsCheckIn.length ? <h3 className={`${myGroupLabelClassName} mb-1`}>History</h3> : null}
+            <ul className={myListPanelClassName}>
+              {history.map((item) => (
+                <PastHackathonRow item={item} key={item.userHackathonId} />
+              ))}
+            </ul>
+          </div>
+        ) : null}
+      </section>
+    </>
   );
 }

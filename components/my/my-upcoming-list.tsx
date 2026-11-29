@@ -6,7 +6,6 @@ import { useRouter } from "next/navigation";
 import { ArrowRight, ChevronDown } from "lucide-react";
 
 import { DiscordGlyph } from "@/components/discord-glyph";
-import { HackathonVoteControl } from "@/components/hackathon-vote-control";
 import { useHackathonPanelOpen } from "@/components/hackathon-panel-open";
 import { IntentPrefetchLink } from "@/components/intent-prefetch-link";
 import { HackathonThumb } from "@/components/my/hackathon-thumb";
@@ -24,7 +23,6 @@ import { RemoveHackathonControl } from "@/components/remove-hackathon-control";
 import { reportBackgroundFailure } from "@/lib/client/background-actions";
 import { sendRequest } from "@/lib/client/request";
 import { useKeyedLatestSave } from "@/lib/client/use-latest-save";
-import { isVotingClosed, type HackathonVoteState } from "@/lib/hackathons/vote-state";
 
 export type PipelineStage = "interested" | "applied" | "attending";
 
@@ -48,8 +46,6 @@ export type UpcomingItem = {
   /** "Happening now", "Tomorrow", "In 5 days"…; null when far off or TBA. */
   countdown: { label: string; live: boolean } | null;
   discordUrl: string | null;
-  endsAt: string | null;
-  vote: HackathonVoteState;
 };
 
 const stages: { value: PipelineStage; label: string }[] = [
@@ -359,14 +355,6 @@ function UpcomingRow({
           </label>
 
           <div className="ml-auto flex items-center gap-0.5 sm:ml-3">
-            <HackathonVoteControl
-              closed={isVotingClosed(item.endsAt)}
-              hackathonId={item.hackathonId}
-              hackathonName={item.name}
-              initialState={item.vote}
-              /* Seeds once; fresh totals after a refresh get a fresh control. */
-              key={`${item.vote.upvotes}:${item.vote.downvotes}:${item.vote.viewerVote ?? 0}`}
-            />
             {item.discordUrl ? (
               <IconTooltip label="Open Discord">
                 <a

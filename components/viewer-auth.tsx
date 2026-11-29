@@ -9,7 +9,7 @@ import {
   subscribeToStoredAuthHint,
   writeStoredAuthHint,
 } from "@/lib/auth-hint";
-import { roleFromSessionClaims, type AppRole } from "@/lib/auth-role";
+import { roleFromSessionClaims, usernameFromSessionClaims, type AppRole } from "@/lib/auth-role";
 
 export type ViewerAuth = {
   /* undefined: Clerk hasn't answered and there is no remembered state. */
@@ -17,6 +17,9 @@ export type ViewerAuth = {
   /* True once the answer is Clerk's own rather than the remembered hint. */
   isConfirmed: boolean;
   role: AppRole;
+  /* The viewer's profile handle (users.username), once Clerk has loaded and
+     the claim is mirrored; see SessionMetadata.appUsername. */
+  username?: string;
 };
 
 function getServerAuthHint() {
@@ -38,6 +41,7 @@ export function useViewerAuth(): ViewerAuth {
       isSignedIn: Boolean(isSignedIn),
       isConfirmed: true,
       role: isSignedIn ? roleFromSessionClaims(sessionClaims) : "user",
+      username: isSignedIn ? usernameFromSessionClaims(sessionClaims) : undefined,
     };
   }
 

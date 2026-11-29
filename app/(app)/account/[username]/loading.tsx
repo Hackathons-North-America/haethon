@@ -1,13 +1,13 @@
 const block = "rounded bg-ink/10";
 
-/* Mirrors the layout in page.tsx: quiet owner actions top right, the centered
-   avatar, name and handle, the stats strip, then Hackathons attended,
-   Activity, Pinned and Skills. */
-export default function AccountLoading() {
+/* Mirrors the owner's layout in page.tsx: quiet owner actions top right, the
+   centered avatar, name and handle, the stats strip, then Pinned and the
+   Upcoming and Past lists. */
+export default function AccountProfileLoading() {
   return (
     <main
       aria-busy="true"
-      aria-label="Loading your profile"
+      aria-label="Loading profile"
       className="min-h-[calc(100vh-80px)] px-4 pb-16 pt-8 sm:px-8 sm:pt-12 lg:px-12"
     >
       <div className="mx-auto w-full max-w-[760px] animate-pulse space-y-12 motion-reduce:animate-none sm:space-y-14">
@@ -39,27 +39,6 @@ export default function AccountLoading() {
         </div>
 
         <section className="space-y-4">
-          <div className="flex items-center justify-between gap-4">
-            <div className={`${block} h-7 w-48`} />
-            <div className="h-11 w-40 rounded-full bg-ink/10" />
-          </div>
-          <div className="divide-y divide-ink/10 rounded-3xl border border-ink/10 bg-surface">
-            {[0, 1, 2].map((item) => (
-              <div className="flex min-h-16 items-center gap-3 px-5 py-3.5 sm:px-6" key={item}>
-                <div className={`${block} h-4 w-1/2`} />
-                <div className={`${block} ml-auto h-4 w-16`} />
-              </div>
-            ))}
-          </div>
-        </section>
-
-        <section className="space-y-4">
-          <div className={`${block} h-7 w-24`} />
-          <div className={`${block} h-4 w-64 max-w-full`} />
-          <div className="h-4 rounded-full bg-ink/10" />
-        </section>
-
-        <section className="space-y-4">
           <div className={`${block} h-7 w-24`} />
           <div className="grid gap-3 sm:grid-cols-2">
             <div className="h-28 rounded-2xl border border-ink/10 bg-surface" />
@@ -67,14 +46,25 @@ export default function AccountLoading() {
           </div>
         </section>
 
-        <section className="space-y-4">
-          <div className={`${block} h-7 w-16`} />
-          <div className="flex flex-wrap gap-2">
-            {["w-16", "w-24", "w-20", "w-28", "w-14"].map((width) => (
-              <div className={`h-8 rounded-full bg-ink/10 ${width}`} key={width} />
-            ))}
-          </div>
-        </section>
+        {["w-28", "w-16"].map((titleWidth) => (
+          <section className="space-y-4" key={titleWidth}>
+            <div className="flex items-center justify-between gap-4">
+              <div className={`${block} h-7 ${titleWidth}`} />
+              <div className={`${block} h-4 w-40`} />
+            </div>
+            <div className="divide-y divide-ink/10 border-y border-ink/10">
+              {[0, 1, 2].map((item) => (
+                <div className="flex min-h-20 items-center gap-4 py-3" key={item}>
+                  <div className="size-12 shrink-0 rounded-xl bg-ink/10" />
+                  <div className="min-w-0 flex-1 space-y-2">
+                    <div className={`${block} h-4 w-1/2`} />
+                    <div className={`${block} h-3 w-1/3`} />
+                  </div>
+                </div>
+              ))}
+            </div>
+          </section>
+        ))}
       </div>
     </main>
   );
