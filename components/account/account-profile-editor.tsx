@@ -3,14 +3,10 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, useTransition } from "react";
-import { Check, Eye, Link2, Pencil } from "lucide-react";
+import { Check, Eye, Pencil, Share } from "lucide-react";
 
 import { AccountDevpostImportCard } from "@/components/account/account-devpost-import";
-import {
-  iconButtonClassName,
-  primaryButtonClassName,
-  secondaryButtonClassName,
-} from "@/components/account/account-styles";
+import { ghostButtonClassName } from "@/components/account/account-styles";
 import { AccountProfileForm, type AccountProfileValues } from "@/components/forms/account-profile-form";
 import type { DevpostImportState } from "@/components/forms/devpost-import-dialog";
 import { ProfileHeader } from "@/components/profile/profile-header";
@@ -131,25 +127,26 @@ export function AccountProfileEditor({
 
   return (
     <>
-      <div className="space-y-6" id="profile">
+      <div className="space-y-8" id="profile">
         <div>
           <ProfileHeader
             actions={
+              // Quiet text buttons, top right. Icons from sm up: at 360px
+              // the three labels need the room.
               <>
                 <button
-                  className={`${primaryButtonClassName} min-w-0 flex-1 md:flex-none`}
+                  className={ghostButtonClassName}
                   onClick={() => setMode("edit")}
                   ref={editButtonRef}
                   type="button"
                 >
-                  {/* Icons from sm up: at 360px the two labels need the room. */}
                   <Pencil aria-hidden="true" className="hidden size-4 sm:block" />
                   Edit profile
                 </button>
                 {username ? (
                   <>
                     <Link
-                      className={`${secondaryButtonClassName} min-w-0 flex-1 md:flex-none`}
+                      className={ghostButtonClassName}
                       href={`/p/${username}`}
                       prefetch={false}
                       title="View public profile"
@@ -159,12 +156,17 @@ export function AccountProfileEditor({
                     </Link>
                     <button
                       aria-label={copied ? "Profile link copied" : "Copy profile link"}
-                      className={iconButtonClassName}
+                      className={ghostButtonClassName}
                       onClick={copyProfileLink}
                       title="Copy profile link"
                       type="button"
                     >
-                      {copied ? <Check aria-hidden="true" className="size-4" /> : <Link2 aria-hidden="true" className="size-4" />}
+                      {copied ? (
+                        <Check aria-hidden="true" className="hidden size-4 sm:block" />
+                      ) : (
+                        <Share aria-hidden="true" className="hidden size-4 sm:block" />
+                      )}
+                      {copied ? "Copied" : "Share"}
                     </button>
                   </>
                 ) : null}
@@ -178,7 +180,7 @@ export function AccountProfileEditor({
           />
 
           {missing.length > 0 ? (
-            <p className="mt-4 rounded-2xl border border-dashed border-ink/15 px-4 py-3 text-sm text-ink/55">
+            <p className="mt-6 rounded-2xl border border-dashed border-ink/15 px-4 py-3 text-center text-sm text-ink/55">
               Only you see this: add {joinList(missing)} so organizers and teammates know who you are.
             </p>
           ) : null}

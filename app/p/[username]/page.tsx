@@ -173,8 +173,8 @@ export default async function SharedProfilePage({ params }: PageProps) {
   return (
     <main className="min-h-screen bg-paper text-ink">
       <div className="px-4 pb-16 pt-10 sm:px-8 sm:pt-16 lg:px-12">
-        <div className="mx-auto w-full max-w-[760px] space-y-10">
-          <div className="space-y-6">
+        <div className="mx-auto w-full max-w-[760px] space-y-12 sm:space-y-14">
+          <div className="space-y-8">
             <ProfileHeader
               bio={profile.bio}
               links={links}
@@ -185,16 +185,6 @@ export default async function SharedProfilePage({ params }: PageProps) {
             <ProfileStats data={profileData} />
           </div>
 
-          {/* Visitors don't need empty-state copy: sections with nothing to
-              show are left out. */}
-          {profileData.pinnedItems.length > 0 ? (
-            <ProfilePinnedSection empty={null} items={profileData.pinnedItems} />
-          ) : null}
-
-          {skills.length > 0 ? <ProfileSkillsSection emptyText="No skills listed yet." skills={skills} /> : null}
-
-          <ProfileActivity latestAttended={profileData.latestAttended} years={profileData.yearActivity} />
-
           <ProfileSection aside={attendedAside} id="hackathons-attended" title="Hackathons attended">
             <AttendedHackathonsTable
               emptyText="No hackathons attended yet."
@@ -202,6 +192,16 @@ export default async function SharedProfilePage({ params }: PageProps) {
               rows={profileData.attendedRows}
             />
           </ProfileSection>
+
+          <ProfileActivity latestAttended={profileData.latestAttended} years={profileData.yearActivity} />
+
+          {/* Visitors don't need empty-state copy: sections with nothing to
+              show are left out. */}
+          {profileData.pinnedItems.length > 0 ? (
+            <ProfilePinnedSection empty={null} items={profileData.pinnedItems} />
+          ) : null}
+
+          {skills.length > 0 ? <ProfileSkillsSection emptyText="No skills listed yet." skills={skills} /> : null}
         </div>
       </div>
     </main>

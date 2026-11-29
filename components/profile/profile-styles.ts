@@ -4,7 +4,7 @@
 // next/image or react-icons into its bundle.
 
 /** Modest section heading shared by every profile section. */
-export const profileSectionTitleClassName = "text-base font-semibold tracking-tight text-ink sm:text-lg";
+export const profileSectionTitleClassName = "text-lg font-semibold tracking-tight text-ink sm:text-xl";
 
 /** Gold used only for wins; the one non-token color on the profile. */
 export const winnerTextClassName = "text-[#9a7b1f] dark:text-[#e8c76b]";

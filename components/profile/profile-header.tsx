@@ -21,8 +21,8 @@ export function ProfileHeader({
   bio?: string | null;
   links: ProfileLink[];
   /**
-   * Buttons etc., laid out in one row: top-right from md up, after the bio
-   * below that. Callers keep them compact so the name keeps its width.
+   * Quiet text buttons in one row above the profile, aligned right. Callers
+   * keep them compact so the row fits a 360px phone without wrapping.
    */
   actions?: React.ReactNode;
 }) {
@@ -32,77 +32,63 @@ export function ProfileHeader({
   const bioText = bio?.trim();
 
   return (
-    // Grid so the actions can sit top-right on desktop but come last on
-    // smaller screens. The bio row spans both columns, so only the name
-    // shares its row with the actions.
-    <header className="grid gap-4 md:grid-cols-[minmax(0,1fr)_auto] md:gap-x-6">
-      <div className="flex min-w-0 items-center gap-4 sm:gap-5 md:col-start-1 md:row-start-1">
+    <header>
+      {actions ? <div className="-mr-3 flex min-w-0 items-center justify-end gap-1">{actions}</div> : null}
+
+      {/* Everything else is one centered column: avatar, name, handle, then
+          the bio and links. */}
+      <div className={`flex flex-col items-center text-center ${actions ? "mt-6 sm:mt-8" : ""}`}>
         <div
           aria-hidden="true"
-          className="grid size-16 shrink-0 select-none place-items-center rounded-full border border-ink/10 bg-pine-soft text-xl font-semibold tracking-tight text-pine sm:size-20 sm:text-2xl"
+          className="grid size-24 shrink-0 select-none place-items-center rounded-full border border-ink/10 bg-pine-soft text-3xl font-semibold tracking-tight text-pine sm:size-28 sm:text-4xl"
         >
           {getInitials(displayName) || "H"}
         </div>
 
-        <div className="min-w-0 flex-1">
-          <h1 className="break-words text-2xl font-semibold tracking-tight text-ink sm:text-3xl">
-            {displayName}
-          </h1>
+        <h1 className="mt-5 max-w-full break-words text-3xl font-semibold tracking-tight text-ink sm:text-4xl">
+          {displayName}
+        </h1>
 
-          {handle || schoolName ? (
-            <p className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-ink/55">
-              {handle ? <span className="break-all">@{handle}</span> : null}
-              {handle && schoolName ? <span aria-hidden="true">·</span> : null}
-              {schoolName ? (
-                <span className="inline-flex min-w-0 items-center gap-1.5">
-                  <GraduationCap aria-hidden="true" className="size-4 shrink-0" />
-                  <span className="min-w-0 break-words">{schoolName}</span>
-                </span>
-              ) : null}
-            </p>
-          ) : null}
-        </div>
+        {handle || schoolName ? (
+          <p className="mt-2 flex flex-wrap items-center justify-center gap-x-2 gap-y-1 text-base text-ink/55">
+            {handle ? <span className="break-all">@{handle}</span> : null}
+            {handle && schoolName ? <span aria-hidden="true">·</span> : null}
+            {schoolName ? (
+              <span className="inline-flex min-w-0 items-center gap-1.5">
+                <GraduationCap aria-hidden="true" className="size-4 shrink-0" />
+                <span className="min-w-0 break-words">{schoolName}</span>
+              </span>
+            ) : null}
+          </p>
+        ) : null}
+
+        {bioText ? (
+          <p className="mt-4 max-w-prose whitespace-pre-line text-[15px] leading-relaxed text-ink/75">{bioText}</p>
+        ) : null}
+
+        {links.length > 0 ? (
+          <ul aria-label="Links" className={`flex flex-wrap items-center justify-center ${bioText ? "mt-2" : "mt-1"}`}>
+            {links.map(({ href, icon: Icon, label, platform }) => {
+              const accessibleName = platform ? `${platform}: ${label}` : label;
+
+              return (
+                <li key={href}>
+                  <a
+                    aria-label={accessibleName}
+                    className={`grid size-11 place-items-center rounded-full text-ink/55 transition-colors hover:bg-ink/[0.05] hover:text-ink ${profileFocusRingClassName}`}
+                    href={href}
+                    rel="noreferrer nofollow"
+                    target="_blank"
+                    title={accessibleName}
+                  >
+                    <Icon aria-hidden="true" className="size-[18px]" />
+                  </a>
+                </li>
+              );
+            })}
+          </ul>
+        ) : null}
       </div>
-
-      {bioText || links.length > 0 ? (
-        // Indented on desktop to line up with the name (avatar 5rem + gap 1.25rem).
-        <div className="min-w-0 sm:pl-[6.25rem] md:col-span-2 md:row-start-2">
-          {bioText ? (
-            <p className="max-w-prose whitespace-pre-line text-[15px] leading-relaxed text-ink/75">{bioText}</p>
-          ) : null}
-
-          {links.length > 0 ? (
-            <ul aria-label="Links" className={`-ml-2.5 flex flex-wrap items-center ${bioText ? "mt-2" : "-mt-2"}`}>
-              {links.map(({ href, icon: Icon, label, platform }) => {
-                const accessibleName = platform ? `${platform}: ${label}` : label;
-
-                return (
-                  <li key={href}>
-                    <a
-                      aria-label={accessibleName}
-                      className={`grid size-11 place-items-center rounded-full text-ink/55 transition-colors hover:bg-ink/[0.05] hover:text-ink ${profileFocusRingClassName}`}
-                      href={href}
-                      rel="noreferrer nofollow"
-                      target="_blank"
-                      title={accessibleName}
-                    >
-                      <Icon aria-hidden="true" className="size-[18px]" />
-                    </a>
-                  </li>
-                );
-              })}
-            </ul>
-          ) : null}
-        </div>
-      ) : null}
-
-      {actions ? (
-        // One row, never wrapping (callers keep them compact). Indented like
-        // the bio between sm and md, where it sits under the name.
-        <div className="flex min-w-0 items-center gap-2 sm:pl-[6.25rem] md:col-start-2 md:row-start-1 md:justify-end md:self-start md:pl-0">
-          {actions}
-        </div>
-      ) : null}
     </header>
   );
 }

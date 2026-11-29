@@ -41,7 +41,7 @@ export function ProfileSection({
         </h2>
         {aside ? <div className="text-sm text-ink/55">{aside}</div> : null}
       </div>
-      <div className="mt-3">{children}</div>
+      <div className="mt-4 sm:mt-5">{children}</div>
     </section>
   );
 }

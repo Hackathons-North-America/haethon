@@ -1,7 +1,7 @@
 "use client";
 
 import { useId, useState } from "react";
-import { ChevronDown } from "lucide-react";
+import { ChevronDown, Code, Flag, Trophy } from "lucide-react";
 
 import { HackathonCheckinForm } from "@/components/hackathon-checkin-form";
 import { ProfileStatusPill } from "@/components/profile/profile-primitives";
@@ -96,25 +96,56 @@ function RowSummary({ row }: { row: AttendedHackathonRow }) {
   );
 }
 
+/** The big rounded card the list (or its empty state) sits in. */
+const showcaseCardClassName = "overflow-hidden rounded-3xl border border-ink/10 bg-surface";
+
+/** Three fanned tiles, standing in for hackathons the profile will show. */
+function EmptyIllustration() {
+  const sideTile = "absolute top-4 grid size-16 place-items-center rounded-2xl border border-ink/10 bg-paper text-ink/40";
+
+  return (
+    <div aria-hidden="true" className="relative h-24 w-56">
+      <div className={`${sideTile} left-4 -rotate-12`}>
+        <Flag className="size-6" />
+      </div>
+      <div className={`${sideTile} right-4 rotate-12`}>
+        <Code className="size-6" />
+      </div>
+      <div className="absolute left-1/2 top-0 grid size-20 -translate-x-1/2 place-items-center rounded-2xl border border-ink/10 bg-pine-soft text-pine shadow-sm">
+        <Trophy className="size-8" />
+      </div>
+    </div>
+  );
+}
+
 export function AttendedHackathonsTable({
   rows,
   readOnly = false,
   emptyText = "Hackathons attended will appear here.",
+  emptyAction,
 }: {
   rows: AttendedHackathonRow[];
   /** Visitors of a shared profile see the data but never the check-in form. */
   readOnly?: boolean;
   emptyText?: string;
+  /** A button under the empty-state text (the owner's Devpost import). */
+  emptyAction?: React.ReactNode;
 }) {
   const [expandedId, setExpandedId] = useState<string | null>(null);
   const idPrefix = useId();
 
   if (!rows.length) {
-    return <p className="text-sm text-ink/55">{emptyText}</p>;
+    return (
+      <div className={`${showcaseCardClassName} flex flex-col items-center px-6 py-12 text-center sm:py-16`}>
+        <EmptyIllustration />
+        <p className="mt-6 max-w-sm text-base text-ink/60">{emptyText}</p>
+        {emptyAction ? <div className="mt-5">{emptyAction}</div> : null}
+      </div>
+    );
   }
 
   return (
-    <ul className="divide-y divide-ink/10 overflow-hidden rounded-2xl border border-ink/10 bg-surface">
+    <ul className={`${showcaseCardClassName} divide-y divide-ink/10`}>
       {rows.map((row) => {
         // Verified attendance is settled, so only self-reported rows expand
         // to reveal the organizer check-in form.
@@ -124,7 +155,7 @@ export function AttendedHackathonsTable({
 
         if (!expandable) {
           return (
-            <li className="flex min-h-14 items-center gap-3 px-4 py-3 sm:px-5" key={row.id}>
+            <li className="flex min-h-16 items-center gap-3 px-5 py-3.5 sm:px-6" key={row.id}>
               <RowSummary row={row} />
               {/* Holds the chevron's slot so columns match expandable rows. */}
               {readOnly ? null : <span aria-hidden="true" className="size-4 shrink-0" />}
@@ -137,7 +168,7 @@ export function AttendedHackathonsTable({
             <button
               aria-controls={isOpen ? panelId : undefined}
               aria-expanded={isOpen}
-              className="flex min-h-14 w-full items-center gap-3 px-4 py-3 text-left transition-colors hover:bg-ink/[0.03] focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-pine sm:px-5"
+              className="flex min-h-16 w-full items-center gap-3 px-5 py-3.5 text-left transition-colors hover:bg-ink/[0.03] focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-pine sm:px-6"
               onClick={() => setExpandedId(isOpen ? null : row.id)}
               type="button"
             >
@@ -149,7 +180,7 @@ export function AttendedHackathonsTable({
               <span className="sr-only">{isOpen ? "Hide check-in" : "Verify attendance"}</span>
             </button>
             {isOpen ? (
-              <div className="border-t border-ink/10 bg-paper/60 px-4 pb-4 sm:px-5" id={panelId}>
+              <div className="border-t border-ink/10 bg-paper/60 px-5 pb-4 sm:px-6" id={panelId}>
                 <HackathonCheckinForm hackathonId={row.id} />
               </div>
             ) : null}

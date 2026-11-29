@@ -42,6 +42,32 @@ function weekClassName(count: number) {
   return count > 0 ? "bg-pine/55" : "bg-ink/[0.07]";
 }
 
+const monthFormatter = new Intl.DateTimeFormat("en-US", { month: "short", timeZone: "UTC" });
+
+/**
+ * One label per month, placed over the column of that month's first Sunday.
+ * Week keys are YYYY-MM-DD strings, so the month is read straight from the
+ * key; a leading week that starts in the previous December is skipped.
+ */
+function monthLabels(weeks: ActivityWeek[], year: number) {
+  const labels: { column: number; text: string }[] = [];
+  let lastMonth = -1;
+
+  weeks.forEach((week, index) => {
+    const weekYear = Number(week.key.slice(0, 4));
+    const month = Number(week.key.slice(5, 7)) - 1;
+
+    if (weekYear !== year || month === lastMonth) {
+      return;
+    }
+
+    lastMonth = month;
+    labels.push({ column: index + 1, text: monthFormatter.format(new Date(Date.UTC(year, month, 1))) });
+  });
+
+  return labels;
+}
+
 export function ProfileActivity({
   years,
   latestAttended,
@@ -57,27 +83,24 @@ export function ProfileActivity({
   }
 
   const { weeks } = active;
-  // The chart is one calendar year (the loader buckets Jan 1 – Dec 31 into
-  // weeks), so label it by month rather than by the edge weeks' Sundays,
-  // which fall in the neighbouring year.
-  const chartLabels = [
-    { className: "text-left", text: `Jan ${active.year}` },
-    { className: "text-center", text: "Jul" },
-    { className: "text-right", text: `Dec ${active.year}` },
-  ];
-  const minWidth = Math.max(weeks.length * 9, 300);
+  const labels = monthLabels(weeks, active.year);
+  // About 12px per week keeps every month label readable; narrower screens
+  // scroll the chart sideways instead of shrinking the dots to specks.
+  const minWidth = Math.max(weeks.length * 12, 300);
+  const columns = `repeat(${weeks.length}, minmax(0, 1fr))`;
 
+  // Plain text tabs: the selected year is full ink, the rest muted.
   const yearPicker =
     years.length > 1 ? (
-      <div aria-label="Activity year" className="flex items-center gap-1" role="group">
+      <div aria-label="Activity year" className="-mr-2 flex items-center" role="group">
         {years.map((year) => {
           const selected = year.year === active.year;
 
           return (
             <button
               aria-pressed={selected}
-              className={`min-h-11 rounded-full px-3 text-sm font-medium tabular-nums transition-colors sm:min-h-8 ${
-                selected ? "bg-ink text-paper" : "text-ink/55 hover:bg-ink/[0.05] hover:text-ink"
+              className={`min-h-11 rounded-full px-2 text-base tabular-nums transition-colors sm:min-h-9 ${
+                selected ? "font-medium text-ink" : "text-ink/45 hover:text-ink"
               } ${profileFocusRingClassName}`}
               key={year.year}
               onClick={() => setSelectedYear(year.year)}
@@ -92,55 +115,57 @@ export function ProfileActivity({
 
   return (
     <ProfileSection aside={yearPicker} id="activity" title="Activity">
-      <div className="rounded-2xl border border-ink/10 bg-surface p-4 sm:p-5">
-        <p aria-live="polite" className="text-sm text-ink/70">
-          <span className="font-semibold text-ink">{plural(active.hackathonsAttended, "hackathon")}</span>
-          {" · "}
-          {plural(active.wins, "win")}
-          {" · "}
-          {plural(active.totalDays, "day")} hacked in {active.year}
-        </p>
+      <p aria-live="polite" className="text-sm text-ink/60">
+        <span className="font-medium text-ink">{plural(active.hackathonsAttended, "hackathon")}</span>
+        {" · "}
+        {plural(active.wins, "win")}
+        {" · "}
+        {plural(active.totalDays, "day")} hacked in {active.year}
+      </p>
 
-        <div className="mt-4 overflow-x-auto">
-          <div
-            aria-label={`Weekly hackathon days in ${active.year}`}
-            className="grid gap-[3px]"
-            role="img"
-            style={{ minWidth: `${minWidth}px`, gridTemplateColumns: `repeat(${weeks.length}, minmax(0, 1fr))` }}
-          >
-            {weeks.map((week) => (
-              <div
-                className={`h-7 rounded-[3px] ${weekClassName(week.count)}`}
-                key={week.key}
-                title={`Week of ${formatChartDate(week.key)}: ${plural(week.count, "hackathon day")}`}
-              />
-            ))}
-          </div>
-          <div className="mt-2 grid grid-cols-3 text-xs text-ink/55" style={{ minWidth: `${minWidth}px` }}>
-            {chartLabels.map((label) => (
-              <span className={label.className} key={label.className}>
-                {label.text}
-              </span>
-            ))}
-          </div>
+      <div className="mt-4 overflow-x-auto pb-1">
+        <div
+          aria-label={`Weekly hackathon days in ${active.year}`}
+          className="grid gap-[3px]"
+          role="img"
+          style={{ minWidth: `${minWidth}px`, gridTemplateColumns: columns }}
+        >
+          {weeks.map((week) => (
+            <div
+              className={`aspect-square w-full rounded-full ${weekClassName(week.count)}`}
+              key={week.key}
+              title={`Week of ${formatChartDate(week.key)}: ${plural(week.count, "hackathon day")}`}
+            />
+          ))}
         </div>
+        <div
+          aria-hidden="true"
+          className="mt-3 grid text-sm text-ink/55"
+          style={{ minWidth: `${minWidth}px`, gridTemplateColumns: columns }}
+        >
+          {labels.map((label) => (
+            <span className="col-span-3 whitespace-nowrap" key={label.text} style={{ gridColumnStart: label.column }}>
+              {label.text}
+            </span>
+          ))}
+        </div>
+      </div>
 
-        <div className="mt-4 flex flex-wrap items-center justify-between gap-x-4 gap-y-2 border-t border-ink/10 pt-3 text-xs text-ink/55">
-          {latestAttended ? (
-            <p className="min-w-0">
-              Latest: <span className="font-medium text-ink">{latestAttended.name}</span>
-              {latestAttended.dateLabel ? ` · ${latestAttended.dateLabel}` : ""}
-            </p>
-          ) : (
-            <span />
-          )}
-          <div aria-hidden="true" className="flex items-center gap-1.5">
-            <span>Less</span>
-            <span className="size-2.5 rounded-[2px] bg-ink/[0.07]" />
-            <span className="size-2.5 rounded-[2px] bg-pine/55" />
-            <span className="size-2.5 rounded-[2px] bg-pine" />
-            <span>More</span>
-          </div>
+      <div className="mt-4 flex flex-wrap items-center justify-between gap-x-4 gap-y-2 text-xs text-ink/55">
+        {latestAttended ? (
+          <p className="min-w-0">
+            Latest: <span className="font-medium text-ink">{latestAttended.name}</span>
+            {latestAttended.dateLabel ? ` · ${latestAttended.dateLabel}` : ""}
+          </p>
+        ) : (
+          <span />
+        )}
+        <div aria-hidden="true" className="flex items-center gap-1.5">
+          <span>Less</span>
+          <span className="size-2.5 rounded-full bg-ink/[0.07]" />
+          <span className="size-2.5 rounded-full bg-pine/55" />
+          <span className="size-2.5 rounded-full bg-pine" />
+          <span>More</span>
         </div>
       </div>
     </ProfileSection>
