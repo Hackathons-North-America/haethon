@@ -112,11 +112,35 @@
 
   /* Text-cursor blink for the landing hero's TypewriterWord. */
   --animate-caret-blink: caret-blink 1s step-end infinite;
+
+  /* The landing page's catalog demo (components/landing/catalog-demo.tsx):
+     cards easing in after the demo cursor changes the results, and the ring
+     its clicks leave behind. */
+  --animate-demo-card-in: demo-card-in 520ms cubic-bezier(0.2, 0.7, 0.2, 1) both;
+  --animate-demo-click: demo-click 520ms ease-out forwards;
 }
 
 @keyframes caret-blink {
   50% {
     opacity: 0;
+  }
+}
+
+@keyframes demo-card-in {
+  from {
+    opacity: 0;
+    translate: 0 18px;
+  }
+}
+
+@keyframes demo-click {
+  from {
+    opacity: 0.9;
+    scale: 0.3;
+  }
+  to {
+    opacity: 0;
+    scale: 1.5;
   }
 }
 
