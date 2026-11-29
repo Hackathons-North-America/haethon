@@ -61,7 +61,6 @@ export function RemoveHackathonControl({
       }}
       onMouseDown={stopPropagation}
       onPointerDown={stopPropagation}
-      title="Remove from my hackathons"
       type="button"
     >
       <Trash2 aria-hidden="true" className="size-4" />
