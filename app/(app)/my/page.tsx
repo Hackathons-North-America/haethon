@@ -2,25 +2,25 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { and, asc, eq, ne, or } from "drizzle-orm";
+import { ArrowRight } from "lucide-react";
 
-import type { HackathonCardData } from "@/components/hackathon-card";
-import { MyPipelineBoard } from "@/components/my-pipeline-board";
-import type { PipelineColumn } from "@/components/my-pipeline-board";
-import { PastHackathonCard } from "@/components/past-hackathon-card";
+import { MyUpcomingList } from "@/components/my/my-upcoming-list";
+import type { PipelineStage, UpcomingItem } from "@/components/my/my-upcoming-list";
+import { myGroupLabelClassName, myListPanelClassName, mySectionTitleClassName, myTextLinkClassName } from "@/components/my/my-styles";
+import { PastHackathonRow } from "@/components/my/past-hackathon-row";
+import type { PastItem } from "@/components/my/past-hackathon-row";
 import { getCurrentUserId } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { hackathonDates, hackathonLocations, hackathons, userHackathons } from "@/lib/db/schema";
-import { formatDateRange, formatLocation, formatLocationParts } from "@/lib/hackathons/card-format";
+import { formatDateRange, formatLocation } from "@/lib/hackathons/card-format";
 import { discordLinkSql, voteFieldsSql, voteStateFromRow } from "@/lib/hackathons/row-extras";
-import { sourceBadge } from "@/lib/hackathons/source-provenance";
-import type { HackathonSource } from "@/lib/hackathons/source-provenance";
 
 export const metadata: Metadata = {
   title: "My Hackathons | Hackathons North America",
   description: "Track where you stand with every hackathon, from Interested to Attending.",
 };
 
-type PipelineRow = {
+type MyRow = {
   id: string;
   applicationStatus: string;
   isPinned: boolean;
@@ -30,49 +30,111 @@ type PipelineRow = {
   hackathonName: string;
   slug: string;
   imageUrl: string | null;
-  websiteUrl: string | null;
   venue: string | null;
   format: "online" | "in_person";
   city: string | null;
   region: string | null;
   country: string | null;
-  description: string | null;
   startsAt: Date | null;
   endsAt: Date | null;
-  source: HackathonSource | null;
   discordUrl: string | null;
   upvotes: number;
   downvotes: number;
   viewerVote: number | null;
 };
 
-const stageOrder = ["interested", "applied", "attending"] as const;
+const pipelineStages: readonly string[] = ["interested", "applied", "attending"] satisfies PipelineStage[];
 
-const stageTitles: Record<(typeof stageOrder)[number], string> = {
-  interested: "Interested",
-  applied: "Applied",
-  attending: "Attending",
-};
+const DAY_MS = 86_400_000;
 
-function toCardData(row: PipelineRow): HackathonCardData {
-  const location = formatLocationParts(row);
+/* Dates are stored as UTC instants and printed in UTC everywhere else
+   (formatDateRange), so the month headings and day tiles do the same. */
+const monthFormat = new Intl.DateTimeFormat("en-US", { month: "long", timeZone: "UTC" });
+const monthYearFormat = new Intl.DateTimeFormat("en-US", { month: "long", year: "numeric", timeZone: "UTC" });
+const weekdayFormat = new Intl.DateTimeFormat("en-US", { weekday: "short", timeZone: "UTC" });
 
+function monthGroup(startsAt: Date | null, now: Date) {
+  if (!startsAt) {
+    return "Dates TBA";
+  }
+
+  // The current year is implied; later years are spelled out.
+  return startsAt.getUTCFullYear() === now.getUTCFullYear() ? monthFormat.format(startsAt) : monthYearFormat.format(startsAt);
+}
+
+/* Whole calendar days from today to the start date, counted in UTC. */
+function daysUntil(startsAt: Date, now: Date) {
+  const startDay = Date.UTC(startsAt.getUTCFullYear(), startsAt.getUTCMonth(), startsAt.getUTCDate());
+  const today = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate());
+
+  return Math.round((startDay - today) / DAY_MS);
+}
+
+/* The short "when" badge beside an upcoming hackathon's name. Far-off events
+   (two months or more) get none: the month heading already says enough. */
+function countdown(startsAt: Date | null, endsAt: Date | null, now: Date): UpcomingItem["countdown"] {
+  if (!startsAt) {
+    return null;
+  }
+
+  if (startsAt <= now) {
+    return endsAt && endsAt >= now ? { label: "Happening now", live: true } : null;
+  }
+
+  const days = daysUntil(startsAt, now);
+
+  if (days <= 0) {
+    return { label: "Today", live: false };
+  }
+
+  if (days === 1) {
+    return { label: "Tomorrow", live: false };
+  }
+
+  if (days < 14) {
+    return { label: `In ${days} days`, live: false };
+  }
+
+  if (days < 60) {
+    return { label: `In ${Math.round(days / 7)} weeks`, live: false };
+  }
+
+  return null;
+}
+
+function toUpcomingItem(row: MyRow, now: Date): UpcomingItem {
   return {
-    country: location.country,
-    date: formatDateRange(row.startsAt, row.endsAt),
-    description: row.description,
-    discordUrl: row.discordUrl,
-    endsAt: row.endsAt?.toISOString() ?? null,
-    format: row.format,
-    hasDiscord: Boolean(row.discordUrl),
-    id: row.hackathonId,
-    image: row.imageUrl,
-    location: location.locality ?? "Location TBA",
+    userHackathonId: row.id,
+    hackathonId: row.hackathonId,
     name: row.hackathonName,
     slug: row.slug,
-    source: row.source ? sourceBadge(row.source) : null,
-    startsAt: row.startsAt?.toISOString() ?? null,
-    websiteUrl: row.websiteUrl,
+    image: row.imageUrl,
+    stage: row.applicationStatus as PipelineStage,
+    dateLabel: formatDateRange(row.startsAt, row.endsAt),
+    monthGroup: monthGroup(row.startsAt, now),
+    weekday: row.startsAt ? weekdayFormat.format(row.startsAt) : null,
+    day: row.startsAt ? String(row.startsAt.getUTCDate()) : null,
+    location: formatLocation(row),
+    countdown: countdown(row.startsAt, row.endsAt, now),
+    discordUrl: row.discordUrl,
+    endsAt: row.endsAt?.toISOString() ?? null,
+    vote: voteStateFromRow(row),
+  };
+}
+
+function toPastItem(row: MyRow): PastItem {
+  return {
+    userHackathonId: row.id,
+    hackathonId: row.hackathonId,
+    name: row.hackathonName,
+    slug: row.slug,
+    image: row.imageUrl,
+    dateLabel: formatDateRange(row.startsAt, row.endsAt),
+    location: formatLocation(row),
+    status: row.applicationStatus === "won" ? "won" : row.applicationStatus === "attended" ? "attended" : "ended",
+    awardName: row.awardName,
+    devpostUrl: row.devpostUrl,
+    isPinned: row.isPinned,
   };
 }
 
@@ -83,13 +145,10 @@ export default async function MyHackathonsPage() {
     redirect("/sign-in");
   }
 
-  /* The whole page in one statement. The board also needs each hackathon's
-     source badge, Discord link and vote state; those used to be three more
-     queries in a second round trip, issued once this one had returned the ids.
-     The source is a column on the row already joined here, and the other two
+  /* The whole page in one statement. Each row's Discord link and vote state
      are index probes per row over a list that is only ever one person's
-     pipeline. */
-  const rows: PipelineRow[] = await db
+     pipeline, so they ride along rather than needing a second round trip. */
+  const rows: MyRow[] = await db
     .select({
       id: userHackathons.id,
       applicationStatus: userHackathons.applicationStatus,
@@ -100,16 +159,13 @@ export default async function MyHackathonsPage() {
       hackathonName: hackathons.name,
       slug: hackathons.slug,
       imageUrl: hackathons.imageUrl,
-      websiteUrl: hackathons.websiteUrl,
       venue: hackathons.venue,
       format: hackathons.format,
       city: hackathonLocations.city,
       region: hackathonLocations.region,
       country: hackathonLocations.country,
-      description: hackathons.shortDescription,
       startsAt: hackathonDates.startsAt,
       endsAt: hackathonDates.endsAt,
-      source: hackathons.source,
       discordUrl: discordLinkSql,
       ...voteFieldsSql(userId),
     })
@@ -126,86 +182,93 @@ export default async function MyHackathonsPage() {
     .orderBy(asc(hackathonDates.startsAt));
 
   const now = new Date();
-
-  const byStage = new Map<string, PipelineRow[]>();
-  const pastRows: PipelineRow[] = [];
+  const upcoming: UpcomingItem[] = [];
+  const pastRows: MyRow[] = [];
 
   for (const row of rows) {
     const ended = row.endsAt ? row.endsAt < now : false;
 
-    if (ended || row.applicationStatus === "attended" || row.applicationStatus === "won") {
+    if (ended || !pipelineStages.includes(row.applicationStatus)) {
       pastRows.push(row);
-      continue;
+    } else {
+      upcoming.push(toUpcomingItem(row, now));
     }
-
-    const list = byStage.get(row.applicationStatus) ?? [];
-    list.push(row);
-    byStage.set(row.applicationStatus, list);
   }
 
   pastRows.sort((a, b) => (b.endsAt?.getTime() ?? 0) - (a.endsAt?.getTime() ?? 0));
 
-  const activeCount = stageOrder.reduce((total, stage) => total + (byStage.get(stage)?.length ?? 0), 0);
-  const pipelineColumns: PipelineColumn[] = stageOrder.map((stage) => ({
-    stage,
-    title: stageTitles[stage],
-    cards: (byStage.get(stage) ?? []).map((row) => ({
-      userHackathonId: row.id,
-      hackathonId: row.hackathonId,
-      card: { ...toCardData(row), ...voteStateFromRow(row) },
-    })),
-  }));
+  const past = pastRows.map(toPastItem);
+  /* Ended hackathons the viewer never confirmed lead the Past section so the
+     "did you go?" question gets answered; the rest is their history. */
+  const needsCheckIn = past.filter((item) => item.status === "ended");
+  const history = past.filter((item) => item.status !== "ended");
+  const attendedCount = history.length;
+  const winCount = history.filter((item) => item.status === "won").length;
+
+  const stats = [
+    { label: "upcoming", value: upcoming.length },
+    { label: "attended", value: attendedCount },
+    ...(winCount ? [{ label: winCount === 1 ? "win" : "wins", value: winCount }] : []),
+  ];
 
   return (
-    <main className="min-h-screen px-5 pb-20 pt-14 sm:px-8 sm:pt-16 lg:px-12">
-      <div className="mx-auto w-full max-w-[1400px]">
-        {activeCount === 0 ? (
-          <div className="mx-auto mt-10 w-full max-w-[980px] border border-ink/15 p-8 text-center">
-            <p className="text-base font-semibold text-ink">Nothing in your pipeline yet.</p>
-            <p className="mt-2 text-sm text-ink/55">
-              Browse the database and mark hackathons you&apos;re interested in. They&apos;ll show up here.
+    <main className="min-h-screen px-4 pb-20 pt-10 sm:px-8 sm:pt-14 lg:px-12">
+      <div className="mx-auto w-full max-w-[920px]">
+        <header className="flex flex-wrap items-end justify-between gap-x-6 gap-y-4">
+          <div className="min-w-0">
+            <h1 className="text-3xl font-semibold tracking-tight text-ink sm:text-4xl">My hackathons</h1>
+            <p className="mt-2 flex flex-wrap items-center gap-x-2 text-sm text-ink/55">
+              {stats.map((stat, index) => (
+                <span className="inline-flex items-center gap-2" key={stat.label}>
+                  {index > 0 ? (
+                    <span aria-hidden="true" className="text-ink/25">
+                      ·
+                    </span>
+                  ) : null}
+                  <span>
+                    <span className="font-semibold tabular-nums text-ink">{stat.value}</span> {stat.label}
+                  </span>
+                </span>
+              ))}
             </p>
-            <Link
-              className="mt-6 inline-flex min-h-10 items-center justify-center rounded-full px-5 text-sm font-medium text-ink transition-colors hover:bg-pine hover:text-paper focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-pine"
-              href="/hackathons"
-            >
-              Browse hackathons
-            </Link>
           </div>
-        ) : (
-          /* Notion-style board: drag cards between pipeline status columns. */
-          <MyPipelineBoard columns={pipelineColumns} />
-        )}
+          <Link className={myTextLinkClassName} href="/hackathons">
+            Browse hackathons
+            <ArrowRight aria-hidden="true" className="size-4" />
+          </Link>
+        </header>
 
-        {pastRows.length ? (
-          <section className="mt-12 w-full border-t border-ink/10 pt-8">
-            <h2 className="text-sm font-semibold uppercase tracking-[0.2em] text-ink/55">Past</h2>
-            <div className="mt-4 space-y-3">
-              {pastRows.map((row) => {
-                const status =
-                  row.applicationStatus === "won"
-                    ? "won"
-                    : row.applicationStatus === "attended"
-                      ? "attended"
-                      : "ended";
+        <div className="mt-10">
+          <MyUpcomingList items={upcoming} />
+        </div>
 
-                return (
-                  <PastHackathonCard
-                    awardName={row.awardName}
-                    dateRange={formatDateRange(row.startsAt, row.endsAt)}
-                    devpostUrl={row.devpostUrl}
-                    hackathonId={row.hackathonId}
-                    hackathonName={row.hackathonName}
-                    isPinned={row.isPinned}
-                    key={row.id}
-                    location={formatLocation(row)}
-                    slug={row.slug}
-                    status={status}
-                    userHackathonId={row.id}
-                  />
-                );
-              })}
-            </div>
+        {past.length ? (
+          <section aria-labelledby="my-past-heading" className="mt-14">
+            <h2 className={mySectionTitleClassName} id="my-past-heading">
+              Past <span className="font-normal tabular-nums text-ink/40">{past.length}</span>
+            </h2>
+
+            {needsCheckIn.length ? (
+              <div className="mt-6">
+                <h3 className={`${myGroupLabelClassName} mb-1`}>Did you go?</h3>
+                <ul className={myListPanelClassName}>
+                  {needsCheckIn.map((item) => (
+                    <PastHackathonRow item={item} key={item.userHackathonId} />
+                  ))}
+                </ul>
+              </div>
+            ) : null}
+
+            {history.length ? (
+              <div className={needsCheckIn.length ? "mt-10" : "mt-6"}>
+                {needsCheckIn.length ? <h3 className={`${myGroupLabelClassName} mb-1`}>History</h3> : null}
+                <ul className={myListPanelClassName}>
+                  {history.map((item) => (
+                    <PastHackathonRow item={item} key={item.userHackathonId} />
+                  ))}
+                </ul>
+              </div>
+            ) : null}
           </section>
         ) : null}
       </div>
