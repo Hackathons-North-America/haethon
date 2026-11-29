@@ -35,8 +35,8 @@ function runsProxy(pathname: string, headers: string[] = []) {
 describe("proxy matcher", () => {
   it.each([
     "/",
-    "/my",
     "/account",
+    "/account/some-hacker",
     "/account/settings",
     "/submit",
     "/admin",

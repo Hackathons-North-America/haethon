@@ -25,6 +25,9 @@ export type PinnedProfileItem = {
   startsAt: Date | null;
   endsAt: Date | null;
   devpostUrl: string | null;
+  /** "Waterloo, ON"-style place, "Online", or null when unknown. Optional:
+      cached payloads from before it existed don't carry it. */
+  location?: string | null;
 };
 
 /** All-time counts. yearActivity only spans the last three years and
@@ -122,6 +125,21 @@ function formatRowLocation(location: { city: string | null; region: string | nul
   return [location.city, location.region].filter(Boolean).join(", ") || location.country || "Location TBD";
 }
 
+/* The pinned card's place line: "Online" for online events, else city and
+   region (or country), else nothing. */
+function formatPinnedLocation(row: {
+  format: "online" | "in_person";
+  city: string | null;
+  region: string | null;
+  country: string | null;
+}) {
+  if (row.format === "online") {
+    return "Online";
+  }
+
+  return [row.city, row.region].filter(Boolean).join(", ") || row.country || null;
+}
+
 function formatLatestDate(value: Date | null) {
   if (!value) {
     return "";
@@ -151,6 +169,7 @@ export async function loadProfilePageData(userId: string): Promise<ProfilePageDa
         startsAt: hackathonDates.startsAt,
         endsAt: hackathonDates.endsAt,
         devpostUrl: userHackathons.devpostUrl,
+        format: hackathons.format,
         city: hackathonLocations.city,
         region: hackathonLocations.region,
         country: hackathonLocations.country,
@@ -196,10 +215,15 @@ export async function loadProfilePageData(userId: string): Promise<ProfilePageDa
         imageUrl: hackathons.imageUrl,
         startsAt: hackathonDates.startsAt,
         endsAt: hackathonDates.endsAt,
+        format: hackathons.format,
+        city: hackathonLocations.city,
+        region: hackathonLocations.region,
+        country: hackathonLocations.country,
       })
       .from(userHackathons)
       .innerJoin(hackathons, eq(hackathons.id, userHackathons.hackathonId))
       .leftJoin(hackathonDates, eq(hackathonDates.hackathonId, hackathons.id))
+      .leftJoin(hackathonLocations, eq(hackathonLocations.hackathonId, hackathons.id))
       .where(and(eq(userHackathons.userId, userId), eq(userHackathons.isPinned, true)))
       .orderBy(desc(userHackathons.updatedAt))
       .limit(8),
@@ -333,6 +357,7 @@ export async function loadProfilePageData(userId: string): Promise<ProfilePageDa
       startsAt: win.startsAt,
       endsAt: win.endsAt,
       devpostUrl: win.devpostUrl,
+      location: formatPinnedLocation(win),
     })),
     ...pinnedSelfReported.map((row) => ({
       id: `pin-${row.id}`,
@@ -345,6 +370,7 @@ export async function loadProfilePageData(userId: string): Promise<ProfilePageDa
       startsAt: row.startsAt,
       endsAt: row.endsAt,
       devpostUrl: row.devpostUrl,
+      location: formatPinnedLocation(row),
     })),
   ].slice(0, 6);
 

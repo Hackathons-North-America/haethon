@@ -32,8 +32,6 @@ const nextConfig: NextConfig = {
       ...(discordGuildId
         ? [{ source: "/discord", destination: discordGuildUrl(discordGuildId), permanent: false }]
         : []),
-      { source: "/saved", destination: "/my", permanent: false },
-      { source: "/reminders", destination: "/my", permanent: false },
       { source: "/friends", destination: "/hackathons", permanent: false },
     ];
   },

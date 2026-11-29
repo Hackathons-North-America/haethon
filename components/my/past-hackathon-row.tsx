@@ -3,7 +3,7 @@
 import { useState } from "react";
 import type { FormEvent } from "react";
 import { useRouter } from "next/navigation";
-import { ArrowUpRight, Check, Link2, Pin, Trophy } from "lucide-react";
+import { ArrowUpRight, BadgeCheck, Check, KeyRound, Link2, Pin, Trophy } from "lucide-react";
 
 import { useHackathonPanelOpen } from "@/components/hackathon-panel-open";
 import { IntentPrefetchLink } from "@/components/intent-prefetch-link";
@@ -22,6 +22,7 @@ import { winnerTextClassName } from "@/components/profile/profile-styles";
 import { RemoveHackathonControl } from "@/components/remove-hackathon-control";
 import { reportBackgroundFailure } from "@/lib/client/background-actions";
 import { sendRequest } from "@/lib/client/request";
+import { showToast } from "@/lib/client/toast-store";
 import { useKeyedLatestSave } from "@/lib/client/use-latest-save";
 
 export type PastStatus = "attended" | "won" | "ended";
@@ -39,6 +40,11 @@ export type PastItem = {
   awardName: string | null;
   devpostUrl: string | null;
   isPinned: boolean;
+  /** An organizer, admin or the system verified the viewer's attendance. */
+  attendanceVerified: boolean;
+  /** Organizer check-in codes can be redeemed right now (from the start
+      until a few days after the end). */
+  checkinOpen: boolean;
 };
 
 type ResultFields = Pick<PastItem, "status" | "awardName" | "devpostUrl" | "isPinned">;
@@ -62,14 +68,18 @@ function patchToRequestBody(patch: Partial<ResultFields>) {
   };
 }
 
-/* A finished hackathon on the My Hackathons Past list. An ended one the
+/* A finished hackathon on the Past list of the owner's /account/<username>. An ended one the
    viewer hasn't confirmed asks "did you go?" with a Mark attended button; an
    attended or won one gets pin, win and project-link icon buttons whose forms
    open under the row. Every action shows immediately: the row owns an
    optimistic copy of its fields and saves in the background, one request per
    kind of change with the last click winning. A failed save restores the
    confirmed values with a toast, and a failed form reopens with what was
-   typed. */
+   typed.
+
+   Attended rows that aren't verified yet also offer "Check in" while the
+   organizer's check-in window is open: the code form opens under the row
+   like the others, and a redeemed code marks the row Verified. */
 export function PastHackathonRow({ item }: { item: PastItem }) {
   const router = useRouter();
   const panelOpen = useHackathonPanelOpen();
@@ -88,9 +98,12 @@ export function PastHackathonRow({ item }: { item: PastItem }) {
   const [syncedKey, setSyncedKey] = useState(serverKey);
   const [saving, setSaving] = useState(false);
 
-  const [openForm, setOpenForm] = useState<"win" | "link" | null>(null);
+  const [openForm, setOpenForm] = useState<"win" | "link" | "checkin" | null>(null);
   const [award, setAward] = useState("");
   const [link, setLink] = useState("");
+  const [checkinCode, setCheckinCode] = useState("");
+  const [checkinPending, setCheckinPending] = useState(false);
+  const [checkinError, setCheckinError] = useState<string | null>(null);
 
   // Adopt fresh server props after a refresh, unless this row has saves
   // still in flight (their refresh will follow once they land).
@@ -135,6 +148,49 @@ export function PastHackathonRow({ item }: { item: PastItem }) {
     setFields((current) => ({ ...current, ...value.patch }));
     setSaving(true);
     save(value.key, value);
+  }
+
+  function toggleCheckin() {
+    setCheckinCode("");
+    setCheckinError(null);
+    setOpenForm((current) => (current === "checkin" ? null : "checkin"));
+  }
+
+  /* Not optimistic like the other actions: the code has to be right, so the
+     form waits for the server's answer and shows its error in place. */
+  async function submitCheckin(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+
+    const code = checkinCode.trim();
+
+    if (!code || checkinPending) {
+      return;
+    }
+
+    setCheckinPending(true);
+    setCheckinError(null);
+
+    try {
+      const response = await fetch(`/api/hackathons/${encodeURIComponent(item.hackathonId)}/check-in`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ code }),
+      });
+      const payload = (await response.json().catch(() => null)) as { error?: unknown } | null;
+
+      if (response.ok) {
+        setOpenForm(null);
+        setCheckinCode("");
+        showToast({ message: `Attendance at ${item.name} verified` });
+        router.refresh();
+      } else {
+        setCheckinError(typeof payload?.error === "string" ? payload.error : "That code couldn't be redeemed.");
+      }
+    } catch {
+      setCheckinError("Something went wrong. Try again.");
+    } finally {
+      setCheckinPending(false);
+    }
   }
 
   function toggleForm(form: "win" | "link") {
@@ -214,6 +270,7 @@ export function PastHackathonRow({ item }: { item: PastItem }) {
 
   const won = fields.status === "won";
   const ended = fields.status === "ended";
+  const canCheckIn = !ended && !item.attendanceVerified && item.checkinOpen;
 
   return (
     <li className="group">
@@ -230,6 +287,12 @@ export function PastHackathonRow({ item }: { item: PastItem }) {
               >
                 {item.name}
               </IntentPrefetchLink>
+              {!ended && item.attendanceVerified ? (
+                <span className="inline-flex items-center gap-1 text-xs font-semibold text-success">
+                  <BadgeCheck aria-hidden="true" className="size-3.5 shrink-0" />
+                  Verified
+                </span>
+              ) : null}
               {won ? (
                 <span className={`inline-flex min-w-0 items-center gap-1 text-xs font-semibold ${winnerTextClassName}`}>
                   <Trophy aria-hidden="true" className="size-3.5 shrink-0" />
@@ -275,6 +338,19 @@ export function PastHackathonRow({ item }: { item: PastItem }) {
             </button>
           ) : (
             <>
+              {/* Spelled out rather than an icon on hover: hackers come here
+                  looking for it after an organizer hands out a code. */}
+              {canCheckIn ? (
+                <button
+                  aria-expanded={openForm === "checkin"}
+                  className={`mr-2 inline-flex min-h-8 items-center gap-1 rounded-sm text-sm font-semibold text-pine transition-colors hover:text-pine/75 ${myFocusRingClassName}`}
+                  onClick={toggleCheckin}
+                  type="button"
+                >
+                  <KeyRound aria-hidden="true" className="size-4" />
+                  Check in
+                </button>
+              ) : null}
               <IconTooltip label={fields.isPinned ? "Unpin from profile" : "Pin to profile"}>
                 <button
                   aria-label={fields.isPinned ? `Unpin ${item.name} from your profile` : `Pin ${item.name} to your profile`}
@@ -353,6 +429,35 @@ export function PastHackathonRow({ item }: { item: PastItem }) {
           <button className={mySmallGhostButtonClassName} onClick={() => setOpenForm(null)} type="button">
             Cancel
           </button>
+        </form>
+      ) : null}
+
+      {openForm === "checkin" ? (
+        <form className="pb-4 sm:pl-12" onSubmit={submitCheckin}>
+          <div className="flex flex-wrap items-center gap-2">
+            <input
+              aria-describedby={checkinError ? `checkin-error-${item.userHackathonId}` : undefined}
+              aria-label={`Check-in code for ${item.name}`}
+              autoFocus
+              className={`${myInputClassName} w-36 font-mono uppercase tracking-widest`}
+              maxLength={20}
+              onChange={(event) => setCheckinCode(event.target.value.toUpperCase())}
+              placeholder="CODE"
+              value={checkinCode}
+            />
+            <button className={mySmallPrimaryButtonClassName} disabled={checkinPending || !checkinCode.trim()} type="submit">
+              {checkinPending ? "Checking…" : "Check in"}
+            </button>
+            <button className={mySmallGhostButtonClassName} onClick={() => setOpenForm(null)} type="button">
+              Cancel
+            </button>
+            <span className="text-xs text-ink/55">The code the organizers shared at the event.</span>
+          </div>
+          {checkinError ? (
+            <p className="mt-2 text-sm text-danger" id={`checkin-error-${item.userHackathonId}`} role="alert">
+              {checkinError}
+            </p>
+          ) : null}
         </form>
       ) : null}
 

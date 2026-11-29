@@ -148,7 +148,7 @@ const STEPS = [
   },
   {
     title: "Hackers enter it on their account",
-    body: "After marking your event as attended in My hackathons, they open it under Hackathons attended on their account page and choose “Have a check-in code?”. Codes aren’t case-sensitive.",
+    body: "After marking your event as attended, they find it under Past on their profile page (the avatar in the top bar) and choose “Check in”. Codes aren’t case-sensitive.",
   },
   {
     title: "Attendance is verified",

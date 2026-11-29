@@ -37,10 +37,10 @@ const items: NavItem[] = [
   },
 ];
 
-/* The hacker-facing home an organizer returns to. /dashboard no longer
-   exists (it would 404), so this is /my, the signed-in app's landing page
-   ("My Hackathons"). */
-const APP_HOME = "/my";
+/* The hacker-facing home an organizer returns to: /hackathons, where the
+   proxy also sends signed-in visitors who open "/". (/dashboard and /my no
+   longer exist.) */
+const APP_HOME = "/hackathons";
 
 function isReviewPath(pathname: string) {
   return pathname === REVIEW_PATH || pathname.startsWith(`${REVIEW_PATH}/`);

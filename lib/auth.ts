@@ -24,15 +24,18 @@ const getCurrentRole = cache(async () => {
   return roleFromSessionClaims(sessionClaims);
 });
 
-/* Mirrors the app user id into Clerk publicMetadata. updateUserMetadata
-   shallow-merges top-level keys, so the dashboard-managed `role` survives.
-   Claims update on the next session-token refresh; until then callers fall
-   back to the database lookup. */
-async function writeAppUserIdToClerk(clerkUserId: string, appUserId: string) {
+/* Mirrors the app user id and profile handle into Clerk publicMetadata.
+   updateUserMetadata shallow-merges top-level keys, so the dashboard-managed
+   `role` survives. Claims update on the next session-token refresh; until
+   then callers fall back to the database lookup (and the nav to
+   /api/account/me). */
+async function writeAppIdentityToClerk(clerkUserId: string, user: Pick<SelectUser, "id" | "username">) {
   try {
     const client = await clerkClient();
 
-    await client.users.updateUserMetadata(clerkUserId, { publicMetadata: { appUserId } });
+    await client.users.updateUserMetadata(clerkUserId, {
+      publicMetadata: { appUserId: user.id, appUsername: user.username },
+    });
   } catch (error) {
     // Metadata is an optimization; the DB fallback keeps working without it.
     Sentry.captureException(error, { extra: { clerkUserId } });
@@ -71,7 +74,7 @@ export const getCurrentUserId = cache(async (): Promise<string | null> => {
   const user = await getCurrentUserRecord();
 
   if (user) {
-    await writeAppUserIdToClerk(userId, user.id);
+    await writeAppIdentityToClerk(userId, user);
   }
 
   return user?.id ?? null;
@@ -268,10 +271,14 @@ export async function syncCurrentUser(): Promise<SelectUser | null> {
     }
   }
 
-  // Only on first sync — the account page re-syncs on every visit and must
-  // not pay a Clerk API call once the claim is in place.
-  if (row && (user.publicMetadata as SessionMetadata | undefined)?.appUserId !== row.id) {
-    await writeAppUserIdToClerk(user.id, row.id);
+  // Only when the mirror is missing or stale — the owner's profile page
+  // re-syncs on every visit and must not pay a Clerk API call once the
+  // claims are in place. Accounts from before appUsername existed pick it up
+  // on their first visit.
+  const mirrored = user.publicMetadata as SessionMetadata | undefined;
+
+  if (row && (mirrored?.appUserId !== row.id || mirrored?.appUsername !== row.username)) {
+    await writeAppIdentityToClerk(user.id, row);
   }
 
   return row ?? null;

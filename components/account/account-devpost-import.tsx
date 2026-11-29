@@ -8,7 +8,7 @@ import { cardClassName, secondaryButtonClassName } from "@/components/account/ac
 import { DevpostImportDialog, type DevpostImportState } from "@/components/forms/devpost-import-dialog";
 
 /**
- * The Devpost verify + import flow for the owner's /account page.
+ * The Devpost verify + import flow for the owner's /account/<username> page.
  *
  * `state` always comes from the server (devpostVerificationState), so it
  * already describes the saved Devpost URL. When the dialog saves a new
@@ -16,16 +16,20 @@ import { DevpostImportDialog, type DevpostImportState } from "@/components/forms
  * draft and this state all pick it up; the dialog refreshes again itself
  * after a verification or an import, so the card's "Verified" line updates.
  *
- * Only one instance is mounted at a time: the card's while editing, the
- * attended section's otherwise (that section is hidden while editing).
+ * On /account/<username> the edit form's card and the Past section's button
+ * can both be mounted; each holds its own dialog state, and every change
+ * refreshes the page, so they stay in step.
  */
 export function AccountDevpostImportButton({
   state,
   outlined = false,
+  triggerClassName,
 }: {
   state: DevpostImportState;
   /** An outlined pill, for the centered empty state of Hackathons attended. */
   outlined?: boolean;
+  /** Any other trigger style; wins over `outlined`. */
+  triggerClassName?: string;
 }) {
   const router = useRouter();
   const [, startTransition] = useTransition();
@@ -33,7 +37,7 @@ export function AccountDevpostImportButton({
   return (
     <DevpostImportDialog
       initialState={state}
-      triggerClassName={outlined ? secondaryButtonClassName : undefined}
+      triggerClassName={triggerClassName ?? (outlined ? secondaryButtonClassName : undefined)}
       onProfileSaved={() => {
         startTransition(() => router.refresh());
       }}

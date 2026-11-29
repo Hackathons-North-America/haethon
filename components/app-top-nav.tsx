@@ -44,17 +44,19 @@ function buildLinks({
   isAdmin,
   isOrganizer,
   isSignedIn,
+  profileHref,
 }: {
   isAdmin: boolean;
   isOrganizer: boolean;
   isSignedIn: boolean | undefined;
+  profileHref: string;
 }): NavLink[] {
   return [
     ...(isAdmin ? [{ href: "/admin", icon: ShieldCheck, label: "Admin" }] : []),
     { href: "/hackathons", icon: Search, label: "Search" },
-    { href: "/my", icon: CalendarDays, label: "My Hackathons", requiresAuth: true },
-    // The hacker profile lives on the avatar circle; the menu holds Clerk's
-    // account settings (and Login when signed out).
+    // The viewer's own /account/<username> (profile + pipeline), same as the
+    // avatar circle. The phone tab bar has no avatar, so it needs this entry.
+    { href: profileHref, icon: CalendarDays, label: "My Hackathons", requiresAuth: true },
     { href: "/account/settings", icon: Settings, label: "Account settings", requiresAuth: true },
     ...(isSignedIn ? [] : [{ href: "/sign-in", icon: LogIn, label: "Login" }]),
     {
@@ -66,6 +68,26 @@ function buildLinks({
     },
     ...(isOrganizer ? [{ href: "/organizer", icon: Building2, label: "Organizer" }] : []),
   ];
+}
+
+/* Where "my page" lives. The username comes from the session token; until
+   it's mirrored there (older accounts, before their first visit syncs it)
+   the server-side redirect at /api/account/me looks it up instead. */
+const PROFILE_FALLBACK_HREF = "/api/account/me";
+
+function profileHrefFor(username: string | undefined) {
+  return username ? `/account/${encodeURIComponent(username)}` : PROFILE_FALLBACK_HREF;
+}
+
+/* The redirect is a route handler, not a page, so it gets a plain anchor
+   (full navigation) instead of a client-side <Link>. Signed-out visitors get
+   the login prompt either way. */
+function linkComponentFor(href: string, requiresAuth: boolean | undefined, isSignedIn: boolean | undefined) {
+  if (requiresAuth && !isSignedIn) {
+    return LoginRequiredLink;
+  }
+
+  return href === PROFILE_FALLBACK_HREF ? "a" : Link;
 }
 
 /* The active link is the one whose href is the longest matching prefix of the
@@ -83,7 +105,7 @@ const circleButton =
 /* Initial-in-a-circle avatar, like Airbnb's; it opens the hacker profile
    (Clerk's account settings are in the menu). Signed-out visitors get a person
    glyph that leads to sign-in instead. */
-function ProfileCircle({ isSignedIn }: { isSignedIn: boolean | undefined }) {
+function ProfileCircle({ href, isSignedIn }: { href: string; isSignedIn: boolean | undefined }) {
   const { user } = useUser();
   const initial = (
     user?.firstName?.[0] ??
@@ -100,15 +122,15 @@ function ProfileCircle({ isSignedIn }: { isSignedIn: boolean | undefined }) {
     );
   }
 
-  return (
-    <Link
-      aria-label="My profile"
-      className={`${circleButton} bg-moss/20 text-[15px] font-semibold text-pine hover:bg-moss/30`}
-      href="/account"
-    >
-      {initial || <UserRound aria-hidden="true" className="size-5" />}
-    </Link>
-  );
+  const props = {
+    "aria-label": "My profile",
+    className: `${circleButton} bg-moss/20 text-[15px] font-semibold text-pine hover:bg-moss/30`,
+    href,
+    children: initial || <UserRound aria-hidden="true" className="size-5" />,
+  };
+
+  // See linkComponentFor: the fallback redirect needs a full navigation.
+  return href === PROFILE_FALLBACK_HREF ? <a {...props} /> : <Link {...props} />;
 }
 
 /* Shared look for the menu's non-link rows (theme switch, Sign out). */
@@ -181,7 +203,7 @@ function NavMenu({
           <ul>
             {links.map(({ description, href, icon: Icon, label, requiresAuth }) => {
               const active = href === activeHref;
-              const NavigationLink = requiresAuth && !isSignedIn ? LoginRequiredLink : Link;
+              const NavigationLink = linkComponentFor(href, requiresAuth, isSignedIn);
               /* Only a confirmed signed-out visitor is stopped at the prompt;
                  while the answer is pending the click goes through and the
                  destination's own protection decides. */
@@ -258,8 +280,9 @@ export function AppTopNav() {
   /* Read in the browser so the layout (and the static /hackathons page under
      it) never touches the session on the server. The role only decides which
      links are shown; /admin and /organizer check it again themselves. */
-  const { isSignedIn, role } = useViewerAuth();
-  const links = buildLinks({ isAdmin: isAdminRole(role), isOrganizer: role === "organizer", isSignedIn });
+  const { isSignedIn, role, username } = useViewerAuth();
+  const profileHref = profileHrefFor(username);
+  const links = buildLinks({ isAdmin: isAdminRole(role), isOrganizer: role === "organizer", isSignedIn, profileHref });
   const activeHref = activeHrefFor(links, pathname);
 
   return (
@@ -302,7 +325,7 @@ export function AppTopNav() {
                 <NavUnderline />
               </span>
             </LoginRequiredLink>
-            <ProfileCircle isSignedIn={isSignedIn} />
+            <ProfileCircle href={profileHref} isSignedIn={isSignedIn} />
             <NavMenu activeHref={activeHref} isSignedIn={isSignedIn} links={links} />
           </div>
         </div>
@@ -317,7 +340,7 @@ export function AppTopNav() {
         <ul className="flex items-stretch">
           {links.map(({ href, icon: Icon, label, requiresAuth }) => {
             const active = href === activeHref;
-            const NavigationLink = requiresAuth && !isSignedIn ? LoginRequiredLink : Link;
+            const NavigationLink = linkComponentFor(href, requiresAuth, isSignedIn);
 
             return (
               <li className="flex-1" key={href}>

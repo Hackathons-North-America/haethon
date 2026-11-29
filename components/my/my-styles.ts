@@ -1,4 +1,4 @@
-// Class names shared by the My Hackathons page (/my) and its client lists.
+// Class names shared by the My Hackathons lists on /account/<username>.
 
 export const myFocusRingClassName =
   "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-pine";
@@ -24,7 +24,9 @@ export const myRevealOnHoverClassName =
 export const myInputClassName =
   "h-8 min-w-0 rounded-lg border border-ink/15 bg-surface px-3 text-sm text-ink outline-none placeholder:text-ink/40 focus:border-pine";
 
-export const mySectionTitleClassName = "text-lg font-semibold tracking-tight text-ink";
+/* Same as the profile's section headings: these lists sit under them on
+   /account/<username>. */
+export const mySectionTitleClassName = "text-lg font-semibold tracking-tight text-ink sm:text-xl";
 
 export const myGroupLabelClassName = "text-xs font-semibold uppercase tracking-[0.14em] text-ink/50";
 
