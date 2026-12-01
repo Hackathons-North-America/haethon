@@ -631,6 +631,10 @@ export const discordGuilds = pgTable("discord_guilds", {
   /* Lease held by the one request currently posting review messages, so two
      drains never create two review channels or post an item twice. */
   reviewLeaseUntil: timestamp("review_lease_until", { withTimezone: true }),
+  /* Lease held by the one worker sending reminder DMs (see
+     lib/discord/event-reminders.ts), so overlapping runs never double the DM
+     rate. Kept for 15 minutes after Discord pushes back, as the cooldown. */
+  reminderLeaseUntil: timestamp("reminder_lease_until", { withTimezone: true }),
   createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
 });
 
@@ -647,12 +651,44 @@ export const discordChannels = pgTable("discord_channels", {
      between categories and refreshes its topic but never renames it. */
   nameOverride: varchar("name_override", { length: 100 }),
   category: varchar("category", { length: 120 }),
+  /* The bot's pinned intro message, and the hackathon it describes. Its
+     reminder reactions are read from it (lib/discord/event-reminders.ts).
+     Both are set together whenever an intro is posted. */
+  introMessageSnowflake: text("intro_message_snowflake"),
+  introHackathonId: uuid("intro_hackathon_id").references(() => hackathons.id, { onDelete: "set null" }),
   createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
 }, (table) => [
   uniqueIndex("discord_channels_guild_series_idx").on(table.guildId, table.seriesId),
   index("discord_channels_hackathon_idx").on(table.hackathonId),
   index("discord_channels_series_idx").on(table.seriesId),
 ]);
+
+/* One reminder DM sent (or deliberately skipped) for a reaction on a pinned
+   intro: kind is "applications" (❤️), "day" (1️⃣) or "week" (2️⃣). The row is
+   written before the DM goes out, so no reminder is ever sent twice. "Stop
+   reminders for this event" writes all three kinds at once. */
+export const discordReminderDeliveries = pgTable(
+  "discord_reminder_deliveries",
+  {
+    discordUserId: text("discord_user_id").notNull(),
+    hackathonId: uuid("hackathon_id")
+      .notNull()
+      .references(() => hackathons.id, { onDelete: "cascade" }),
+    kind: varchar("kind", { length: 16 }).notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.discordUserId, table.hackathonId, table.kind] }),
+    check("discord_reminder_deliveries_kind_check", sql`${table.kind} in ('applications', 'day', 'week')`),
+  ]
+);
+
+/* Discord users who pressed "Stop all HNA reminders". The daily check never
+   DMs them, whatever they react. */
+export const discordReminderOptOuts = pgTable("discord_reminder_opt_outs", {
+  discordUserId: text("discord_user_id").primaryKey(),
+  createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+});
 
 /* Discord work an admin action asked for, done after the response is sent
    (see lib/discord/channel-jobs.ts). Jobs run one at a time across the whole

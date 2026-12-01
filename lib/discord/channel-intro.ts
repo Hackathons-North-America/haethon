@@ -11,6 +11,12 @@ import { formatDateRange, formatLocationParts } from "@/lib/hackathons/card-form
      A family-friendly hackathon where…
      track it at https://hna.dev/hackathons/halifax-family-hackathon-with-curioseed
 
+     React for a DM reminder from HNA Sync:
+     ❤️ when applications open
+     1️⃣ a day before it starts
+     2️⃣ a week before it starts
+     Remove your reaction anytime to stop.
+
    The website sits in <> so Discord doesn't unfurl it. That leaves the
    hna.dev link as the one preview card, pointing hackers at the tracker. */
 
@@ -29,6 +35,34 @@ export type ChannelIntroInput = {
   venue: string | null;
   websiteUrl: string | null;
 };
+
+/* The reactions the bot adds under its intro, so hackers only have to click
+   one. The daily reminder check reads who else reacted with each
+   (lib/discord/event-reminders.ts). */
+export const REMINDER_REACTIONS = {
+  applications: "\u2764\uFE0F",
+  day: "1\uFE0F\u20E3",
+  week: "2\uFE0F\u20E3",
+} as const;
+
+export type ReminderKind = keyof typeof REMINDER_REACTIONS;
+
+/* Its first line marks an intro that already has it (scripts/discord/add-reminder-reactions.ts). */
+export const REMINDER_SECTION = [
+  "React for a DM reminder from HNA Sync:",
+  `${REMINDER_REACTIONS.applications} when applications open`,
+  `${REMINDER_REACTIONS.day} a day before it starts`,
+  `${REMINDER_REACTIONS.week} a week before it starts`,
+  "Remove your reaction anytime to stop.",
+].join("\n");
+
+/* Appends the reminder section, cutting the text above it if the whole
+   message would pass Discord's limit. */
+export function withReminderSection(content: string) {
+  const head = content.slice(0, DISCORD_MESSAGE_MAX_LENGTH - REMINDER_SECTION.length - 2);
+
+  return `${head}\n\n${REMINDER_SECTION}`;
+}
 
 const BLURB_MAX_LENGTH = 300;
 const DISCORD_MESSAGE_MAX_LENGTH = 2000;
@@ -85,5 +119,5 @@ export function channelIntroMessage(input: ChannelIntroInput) {
 
   lines.push(`track it at ${input.appUrl}/hackathons/${input.slug}`);
 
-  return lines.join("\n").slice(0, DISCORD_MESSAGE_MAX_LENGTH);
+  return withReminderSection(lines.join("\n"));
 }
