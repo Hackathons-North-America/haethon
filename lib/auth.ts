@@ -1,6 +1,6 @@
 import { auth, clerkClient, currentUser } from "@clerk/nextjs/server";
 import * as Sentry from "@sentry/nextjs";
-import { eq } from "drizzle-orm";
+import { eq, or } from "drizzle-orm";
 import { cache } from "react";
 
 import { isAdminRole, roleFromSessionClaims, type SessionMetadata } from "@/lib/auth-role";
@@ -8,7 +8,7 @@ import { db } from "@/lib/db";
 import { users } from "@/lib/db/schema";
 import type { SelectUser } from "@/lib/db/schema";
 import { syncedProfileChanged, type SyncedProfile } from "@/lib/profile/clerk-sync";
-import { createPermanentProfileUsername } from "@/lib/profile/username";
+import { createPermanentProfileUsername, isProfileUsername } from "@/lib/profile/username";
 
 /* The pure role helpers live in lib/auth-role.ts so client components can use
    them too; server callers keep importing them from here. */
@@ -182,6 +182,34 @@ export async function requireAdminUserId() {
 }
 
 /**
+ * The app id and handle Clerk still mirrors for a user whose users row is
+ * gone (the database was reset; Clerk was not). Recreating the row under the
+ * same id makes the appUserId already in their session token valid again at
+ * once, and keeping the handle keeps /account/<username> links working.
+ * Either value is dropped if another row already holds it. publicMetadata is
+ * only writable from the backend, so the values are ours, not user input.
+ */
+async function reusableMirroredIdentity(mirrored: SessionMetadata | undefined) {
+  const id = mirrored?.appUserId && UUID_PATTERN.test(mirrored.appUserId) ? mirrored.appUserId : null;
+  const username = mirrored?.appUsername && isProfileUsername(mirrored.appUsername) ? mirrored.appUsername : null;
+
+  // Brand-new accounts have nothing mirrored yet, so they skip the query.
+  if (!id && !username) {
+    return { id: null, username: null };
+  }
+
+  const taken = await db
+    .select({ id: users.id, username: users.username })
+    .from(users)
+    .where(or(id ? eq(users.id, id) : undefined, username ? eq(users.username, username) : undefined));
+
+  return {
+    id: id && !taken.some((row) => row.id === id) ? id : null,
+    username: username && !taken.some((row) => row.username === username) ? username : null,
+  };
+}
+
+/**
  * Mirrors the Clerk profile onto the app's users row and returns that row.
  *
  * The Clerk profile fetch (a network call to Clerk's API) and the users-row
@@ -252,16 +280,21 @@ export async function syncCurrentUser(): Promise<SelectUser | null> {
         .where(eq(users.id, existingByEmail.id))
         .returning();
     } else {
+      const reused = await reusableMirroredIdentity(user.publicMetadata as SessionMetadata | undefined);
+
       [row] = await db
         .insert(users)
         .values({
+          ...(reused.id ? { id: reused.id } : {}),
           clerkUserId: user.id,
           email,
-          username: createPermanentProfileUsername({
-            clerkUsername: user.username,
-            email,
-            clerkUserId: user.id,
-          }),
+          username:
+            reused.username ??
+            createPermanentProfileUsername({
+              clerkUsername: user.username,
+              email,
+              clerkUserId: user.id,
+            }),
           firstName: user.firstName,
           lastName: user.lastName,
           imageUrl: user.imageUrl,
@@ -282,4 +315,38 @@ export async function syncCurrentUser(): Promise<SelectUser | null> {
   }
 
   return row ?? null;
+}
+
+/**
+ * For a /account/<username> whose handle has no users row: the signed-in
+ * viewer's own record when this is their page, else null (a real 404).
+ *
+ * The case it exists for is a database reset that left Clerk alone. The
+ * session token still names the old appUserId and appUsername, the nav links
+ * to that handle, and the zero-query id path never notices the row is gone.
+ * Loading the record recreates it (under the mirrored id and handle where
+ * they are free, see syncCurrentUser). It also covers a cached "no such
+ * handle" lookup that outlived the row's recreation.
+ *
+ * "Their page" means the record's handle is this one, or the token still
+ * claims this handle (the record came back under a new one; the caller
+ * redirects there). Only reached on the 404 path, so the extra query never
+ * touches a normal page view.
+ */
+export async function recoverOwnProfileRecord(username: string) {
+  const { userId, sessionClaims } = await auth();
+
+  if (!userId) {
+    return null;
+  }
+
+  const user = await getCurrentUserRecord();
+
+  if (!user) {
+    return null;
+  }
+
+  const claimed = (sessionClaims as { metadata?: SessionMetadata } | null | undefined)?.metadata?.appUsername;
+
+  return user.username === username || claimed === username ? user : null;
 }
