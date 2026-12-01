@@ -26,6 +26,7 @@ import {
   findDuplicateChannels,
   hackathonCategoryIds,
 } from "@/lib/discord/duplicates";
+import { addReminderReactions } from "@/lib/discord/event-reminders";
 import { discordRest, isRateLimitError, isUnknownChannelError } from "@/lib/discord/rest";
 import {
   discordChannelJobs,
@@ -210,7 +211,7 @@ export function reportHackathonSyncFailure(hackathonId: string, error: unknown) 
 
 /* The bot's earlier pins in a channel, newest first. Pins someone else made
    (a hand-pinned announcement) are never touched. */
-async function botPinnedMessageIds(rest: REST, channelSnowflake: string) {
+export async function botPinnedMessageIds(rest: REST, channelSnowflake: string) {
   const [bot, pins] = await Promise.all([
     rest.get(Routes.user("@me")) as Promise<APIUser>,
     rest.get(Routes.channelMessagesPins(channelSnowflake)) as Promise<RESTGetAPIChannelMessagesPinsResult>,
@@ -240,11 +241,18 @@ async function postAndPinChannelIntro(rest: REST, channelSnowflake: string, targ
       },
     })) as { id: string };
 
+    // Reminder reactions are read from this message from now on.
+    await db
+      .update(discordChannels)
+      .set({ introHackathonId: target.hackathonId, introMessageSnowflake: message.id })
+      .where(eq(discordChannels.channelSnowflake, channelSnowflake));
     await rest.put(Routes.channelMessagesPin(channelSnowflake, message.id));
 
     for (const messageId of earlier) {
       await rest.delete(Routes.channelMessagesPin(channelSnowflake, messageId));
     }
+
+    await addReminderReactions(rest, channelSnowflake, message.id);
   } catch (error) {
     console.error("Unable to post the pinned intro message in a Discord channel.", {
       channelSnowflake,

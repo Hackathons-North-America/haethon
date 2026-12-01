@@ -4,6 +4,7 @@ import {
   channelIntroBlurb,
   channelIntroMessage,
   escapeDiscordMarkdown,
+  REMINDER_SECTION,
   type ChannelIntroInput,
 } from "@/lib/discord/channel-intro";
 
@@ -34,6 +35,8 @@ describe("channelIntroMessage", () => {
         "",
         "A family-friendly hackathon where parents and kids build together.",
         "track it at https://hna.dev/hackathons/halifax-family-hackathon-with-curioseed",
+        "",
+        REMINDER_SECTION,
       ].join("\n")
     );
   });
@@ -61,8 +64,27 @@ describe("channelIntroMessage", () => {
         "Online",
         "",
         "track it at https://hna.dev/hackathons/halifax-family-hackathon-with-curioseed",
+        "",
+        REMINDER_SECTION,
       ].join("\n")
     );
+  });
+
+  it("ends with the reminder reactions, even when the text above is cut to fit", () => {
+    expect(REMINDER_SECTION).toBe(
+      [
+        "React for a DM reminder from HNA Sync:",
+        "❤️ when applications open",
+        "1️⃣ a day before it starts",
+        "2️⃣ a week before it starts",
+        "Remove your reaction anytime to stop.",
+      ].join("\n")
+    );
+
+    const message = channelIntroMessage({ ...halifax, name: "x".repeat(2500) });
+
+    expect(message.length).toBeLessThanOrEqual(2000);
+    expect(message.endsWith(REMINDER_SECTION)).toBe(true);
   });
 
   it("falls back to TBA when dates and location are unknown", () => {

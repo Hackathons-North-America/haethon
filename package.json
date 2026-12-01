@@ -26,7 +26,8 @@
     "cleanup:covers": "tsx scripts/cleanup-covers.ts",
     "repair:checkin-codes": "node scripts/db/repair-checkin-codes.mjs",
     "discord:register-commands": "tsx scripts/discord/register-commands.ts",
-    "discord:post-review-backlog": "tsx scripts/discord/post-review-backlog.ts"
+    "discord:post-review-backlog": "tsx scripts/discord/post-review-backlog.ts",
+    "discord:add-reminder-reactions": "tsx scripts/discord/add-reminder-reactions.ts"
   },
   "dependencies": {
     "@clerk/nextjs": "^7.5.11",
