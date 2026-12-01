@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import { eq } from "drizzle-orm";
 import { cache } from "react";
 
@@ -9,7 +9,7 @@ import type { DevpostImportState } from "@/components/forms/devpost-import-dialo
 import { ProfileHeader } from "@/components/profile/profile-header";
 import { buildProfileLinks, ProfilePinnedSection } from "@/components/profile/profile-sections";
 import { ProfileStats } from "@/components/profile/profile-stats";
-import { getCurrentUserId, getCurrentUserRecord, syncCurrentUser } from "@/lib/auth";
+import { getCurrentUserId, getCurrentUserRecord, recoverOwnProfileRecord, syncCurrentUser } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { userProfiles } from "@/lib/db/schema";
 import { devpostVerificationState } from "@/lib/devpost/import-service";
@@ -71,13 +71,25 @@ async function getDevpostImportState(userId: string): Promise<DevpostImportState
 export default async function AccountProfilePage({ params }: PageProps) {
   const { username } = await params;
   // Both are cheap: a cached username → id lookup and the session token claim.
-  const [ownerId, viewerId] = await Promise.all([getCachedProfileUserId(username), getCurrentUserId()]);
+  const [cachedOwnerId, viewerId] = await Promise.all([getCachedProfileUserId(username), getCurrentUserId()]);
+  let ownerId = cachedOwnerId;
 
   if (!ownerId) {
-    notFound();
-  }
+    // No row for this handle. If it is the viewer's own (their users row was
+    // wiped while Clerk kept the mirrored identity), recreate it rather than
+    // 404 them out of their own page. See recoverOwnProfileRecord.
+    const recovered = await recoverOwnProfileRecord(username);
 
-  if (viewerId !== ownerId) {
+    if (!recovered) {
+      notFound();
+    }
+
+    if (recovered.username !== username) {
+      redirect(`/account/${encodeURIComponent(recovered.username)}`);
+    }
+
+    ownerId = recovered.id;
+  } else if (viewerId !== ownerId) {
     return <VisitorView username={username} />;
   }
 
