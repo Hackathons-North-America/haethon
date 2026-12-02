@@ -34,7 +34,7 @@ describe("channelIntroMessage", () => {
         "Website: <https://luma.com/81gujx6h>",
         "",
         "A family-friendly hackathon where parents and kids build together.",
-        "track it at https://hna.dev/hackathons/halifax-family-hackathon-with-curioseed",
+        "track it at https://hna.dev/hackathons?open=halifax-family-hackathon-with-curioseed",
         "",
         REMINDER_SECTION,
       ].join("\n")
@@ -63,7 +63,7 @@ describe("channelIntroMessage", () => {
         "Nov 1-Dec 26, 2026",
         "Online",
         "",
-        "track it at https://hna.dev/hackathons/halifax-family-hackathon-with-curioseed",
+        "track it at https://hna.dev/hackathons?open=halifax-family-hackathon-with-curioseed",
         "",
         REMINDER_SECTION,
       ].join("\n")
