@@ -1,7 +1,7 @@
 "use client";
 
 import dynamic from "next/dynamic";
-import { Fragment, useEffect, useMemo, useRef, useState } from "react";
+import { Fragment, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import type { ReactNode } from "react";
 import {
   Archive,
@@ -21,6 +21,8 @@ import type { HackathonCardData } from "@/components/hackathon-card";
 import type { ViewerCardHydration } from "@/components/use-viewer-card-hydration";
 import { WatercolorBackdrop } from "@/components/watercolor-backdrop";
 import type { GeoPoint } from "@/lib/geo";
+import { readStoredCardView, subscribeToCardView, writeStoredCardView } from "@/lib/hackathons/card-view";
+import type { CardView } from "@/lib/hackathons/card-view";
 import {
   fillCardsFromSnapshot,
   loadCatalogDescriptions,
@@ -172,6 +174,46 @@ const SegmentPill = dynamic(
   () => import("@/components/hackathon-search-popover").then((module) => module.SegmentPill),
   { ssr: false }
 );
+
+const cardViewOptions: { label: string; value: CardView }[] = [
+  { label: "Full", value: "full" },
+  { label: "Simple", value: "simple" },
+];
+
+/* The static page has no stored choice to read, so it renders Full and the
+   browser's saved view takes over during hydration. */
+function getServerCardView(): CardView {
+  return "full";
+}
+
+/* Full / Simple beside the grid's heading: Simple hides every card's cover. */
+function CardViewToggle({ onChange, value }: { onChange: (next: CardView) => void; value: CardView }) {
+  return (
+    <div
+      aria-label="Card view"
+      className="inline-flex shrink-0 rounded-full p-0.5"
+      role="group"
+    >
+      {cardViewOptions.map((option) => {
+        const active = option.value === value;
+
+        return (
+          <button
+            aria-pressed={active}
+            className={`min-h-8 rounded-full px-3 font-mono text-[11px] font-semibold uppercase tracking-[0.12em] transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-pine/35 ${
+              active ? "bg-ink text-paper" : "text-ink/55 hover:text-ink"
+            }`}
+            key={option.value}
+            onClick={() => onChange(option.value)}
+            type="button"
+          >
+            {option.label}
+          </button>
+        );
+      })}
+    </div>
+  );
+}
 
 /* Stand-ins for the grid while the first page is on its way (a filtered URL
    opened directly). Sized like a cover card so the page doesn't jump. */
@@ -574,10 +616,11 @@ export function HackathonSearch({
     }),
     []
   );
+  const cardView = useSyncExternalStore(subscribeToCardView, readStoredCardView, getServerCardView);
   const renderCardNode =
     renderCard ??
     ((hackathon: HackathonCardData) => (
-      <HackathonCard hackathon={hackathon} showSource />
+      <HackathonCard hackathon={hackathon} hideCover={cardView === "simple"} showSource />
     ));
 
   const selectedDateLabel = datePeriodOptions.find((option) => option.value === datePeriod)?.label ?? "Any date";
@@ -1454,9 +1497,12 @@ export function HackathonSearch({
             (2 cols → 16px a side, 3 cols → 32px a side). Card widths stay the
             same as with a 64px gap; the grid just sits closer to center. */}
         <div className="mx-auto max-w-[1800px] sm:px-4 min-[90rem]:px-8">
-          <h1 className="mb-7 font-serif text-[19.5px] font-semibold tracking-[-0.02em] text-ink sm:text-[23.4px]">
-            Upcoming hackathons
-          </h1>
+          <div className="mb-7 flex flex-wrap items-center gap-x-4 gap-y-2">
+            <h1 className="font-serif text-[19.5px] font-semibold tracking-[-0.02em] text-ink sm:text-[23.4px]">
+              Upcoming hackathons
+            </h1>
+            <CardViewToggle onChange={writeStoredCardView} value={cardView} />
+          </div>
 
           {!activeFilters && originCountryCode && sort === "soonest" ? (
             <p className="mb-6 -mt-3 text-sm leading-5 text-ink/50">
