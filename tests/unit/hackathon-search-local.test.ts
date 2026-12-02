@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { HackathonCardData } from "@/components/hackathon-card";
 import { HackathonSearch } from "@/components/hackathon-search";
+import { registerAnalyticsClient, resetAnalyticsClientForTests } from "@/lib/analytics/client";
 import type { ViewerCardHydration } from "@/components/use-viewer-card-hydration";
 import {
   CATALOG_DESCRIPTIONS_URL,
@@ -345,5 +346,73 @@ describe("HackathonSearch with the local catalog", () => {
     act(() => button(container, "USA").click());
     expect(shownNames(container)).toEqual(["Boston Hacks", "Toronto Hacks", "Remote Jam"]);
     expect(fetchMock.mock.calls.map(([url]) => url)).not.toContain(expect.stringMatching(/^\/api\/hackathons\?/));
+  });
+
+  describe("analytics", () => {
+    let capture: ReturnType<typeof vi.fn<(event: string, properties?: Record<string, unknown>) => void>>;
+
+    beforeEach(() => {
+      resetAnalyticsClientForTests();
+      capture = vi.fn<(event: string, properties?: Record<string, unknown>) => void>();
+      registerAnalyticsClient({ capture });
+    });
+
+    function events(name: string) {
+      return capture.mock.calls.filter(([event]) => event === name).map(([, properties]) => properties);
+    }
+
+    it("reports a region tab click and the search it ran, with what it found", async () => {
+      await allFilesLoaded();
+      await act(async () => render());
+
+      act(() => button(container, "Canada").click());
+
+      expect(events("search_bar_clicked")).toEqual([{ element: "region_tab", value: "canada", selected: true }]);
+      expect(events("search_performed")).toEqual([
+        expect.objectContaining({
+          trigger: "region_tab",
+          query: "",
+          countries: ["Canada"],
+          sort: "soonest",
+          result_count: 1,
+          has_more: false,
+        }),
+      ]);
+    });
+
+    it("sends the typed name once, when the search is submitted, not per keystroke", async () => {
+      await allFilesLoaded();
+      await act(async () => render());
+
+      act(() => button(container, "More").click());
+      const input = container.querySelector<HTMLInputElement>('input[name="q"]')!;
+      const setValue = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!;
+
+      for (const text of ["B", "Bo", "Boston"]) {
+        act(() => {
+          setValue.call(input, text);
+          input.dispatchEvent(new Event("input", { bubbles: true }));
+        });
+      }
+
+      expect(events("search_performed")).toEqual([]);
+
+      act(() => container.querySelector<HTMLButtonElement>('[aria-label="Search hackathons"]')!.click());
+
+      expect(events("search_bar_clicked")).toEqual([
+        { element: "more_toggle", selected: true },
+        { element: "submit" },
+      ]);
+      expect(events("search_performed")).toEqual([
+        expect.objectContaining({ trigger: "submit", query: "Boston", query_length: 6, result_count: 1 }),
+      ]);
+    });
+
+    it("does not count the page's own first render as a search", async () => {
+      await allFilesLoaded();
+      await act(async () => render());
+
+      expect(events("search_performed")).toEqual([]);
+    });
   });
 });

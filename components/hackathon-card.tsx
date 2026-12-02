@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, type CSSProperties, type PointerEvent, type ReactNode } from "react";
+import { useState, type CSSProperties, type MouseEvent, type PointerEvent, type ReactNode } from "react";
 import Image from "next/image";
 import { ArrowUpRight, Check } from "lucide-react";
 
@@ -9,6 +9,7 @@ import { HackathonVoteControl } from "@/components/hackathon-vote-control";
 import { IntentPrefetchLink } from "@/components/intent-prefetch-link";
 import type { TrackableStatus } from "@/components/hackathon-status-tracker";
 import { useHackathonPanelOpen } from "@/components/hackathon-panel-open";
+import { trackEvent, type HackathonCardAction } from "@/lib/analytics/events";
 import { coverImageAttributes } from "@/lib/hackathons/cover-image";
 import { hackathonLogoSrc } from "@/lib/hackathons/logo-hosts";
 import type { HackathonSourceBadge } from "@/lib/hackathons/source-badges";
@@ -165,6 +166,64 @@ function trackCardSpotlight(event: PointerEvent<HTMLElement>) {
   }
 }
 
+/* Where a catalog card sits, for its click events. Cards without it (admin and
+   organizer previews, the landing demo) send nothing. */
+export type HackathonCardAnalytics = {
+  /* 1-based, within its section. */
+  position: number;
+  section: "upcoming" | "archived";
+};
+
+const cardActions = new Set<string>([
+  "open_website",
+  "open_details",
+  "more_info",
+  "track_stage",
+  "vote",
+] satisfies HackathonCardAction[]);
+
+/* One handler on the card reports clicks on any of its controls, each marked
+   with data-card-action (the vote arrows mark themselves the same way in
+   HackathonVoteControl). It runs in the capture phase, before the control's
+   own handler, so aria-pressed still says what was selected before the
+   click: a click on the pressed stage or arrow is an undo. */
+function trackCardClick(
+  event: MouseEvent<HTMLElement>,
+  hackathon: HackathonCardData,
+  analytics: HackathonCardAnalytics
+) {
+  if (!(event.target instanceof Element)) {
+    return;
+  }
+
+  const element = event.target.closest<HTMLElement>("[data-card-action]");
+  const action = element?.dataset.cardAction;
+
+  if (!element || !action || !cardActions.has(action) || !event.currentTarget.contains(element)) {
+    return;
+  }
+
+  // A middle-click only does something on a link (opens it in a new tab).
+  if (event.type === "auxclick" && (event.button !== 1 || element.tagName !== "A")) {
+    return;
+  }
+
+  const value = element.dataset.cardValue;
+  const removed = element.getAttribute("aria-pressed") === "true";
+
+  trackEvent("hackathon_card_clicked", {
+    action: action as HackathonCardAction,
+    hackathon_id: hackathon.id,
+    hackathon_name: hackathon.name,
+    hackathon_slug: hackathon.slug ?? null,
+    position: analytics.position,
+    section: analytics.section,
+    source: hackathon.source?.label ?? null,
+    ...(action === "track_stage" ? { stage: value, removed } : {}),
+    ...(action === "vote" ? { vote: value === "down" ? ("down" as const) : ("up" as const), removed } : {}),
+  });
+}
+
 /* Tiny LCG so a card's streak can be \"random\" yet deterministic: seeding off
    the name keeps the shape identical between server and client renders (no
    hydration mismatch) and stable across visits, unlike Math.random(). */
@@ -302,6 +361,8 @@ function CardStatusStack({
         return (
           <button
             aria-pressed={active}
+            data-card-action="track_stage"
+            data-card-value={stage.value}
             className={`${cardStatusClassName} group/action relative z-20 transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-pine ${
               active ? "text-ink" : "text-ink/55 hover:text-ink"
             }`}
@@ -558,6 +619,7 @@ function CardMoreInfoLink({ hackathon, preview }: { hackathon: HackathonCardData
   ) : (
     <IntentPrefetchLink
       className={cardFooterLinkClassName}
+      data-card-action="more_info"
       href={`/hackathons/${hackathon.slug}`}
       // Swapping hackathons replaces the open panel's history entry, so
       // closing it always goes straight back to the list.
@@ -591,6 +653,7 @@ function CardStretchedLink({ hackathon, preview }: { hackathon: HackathonCardDat
       <a
         aria-label={`Open the ${hackathon.name} website`}
         className={className}
+        data-card-action="open_website"
         draggable={false}
         href={hackathon.websiteUrl}
         rel="noopener noreferrer"
@@ -607,6 +670,7 @@ function CardStretchedLink({ hackathon, preview }: { hackathon: HackathonCardDat
     <IntentPrefetchLink
       aria-label={`View ${hackathon.name} details`}
       className={className}
+      data-card-action="open_details"
       draggable={false}
       href={`/hackathons/${hackathon.slug}`}
       replace={panelOpen}
@@ -749,6 +813,7 @@ function BookmarkPageCard({
 }
 
 export function HackathonCard({
+  analytics,
   compact = false,
   cornerAction,
   hackathon,
@@ -756,6 +821,8 @@ export function HackathonCard({
   preview = false,
   showSource = false,
 }: {
+  /* Reports clicks on this card to analytics (catalog grid only). */
+  analytics?: HackathonCardAnalytics;
   /* Keeps pipeline-board cards shorter while preserving the shared layout. */
   compact?: boolean;
   /* Optional footer control, such as the pipeline board's remove button. */
@@ -787,9 +854,13 @@ export function HackathonCard({
   /* A cover with no image gets a seeded two-bloom wash instead, whatever
      SHOW_CARD_STREAK says: it stands in for the missing picture. */
   const coverStreak = hackathon.image ? null : getCoverWash(hackathon.name);
+  const handleTrackedClick =
+    analytics && !preview ? (event: MouseEvent<HTMLElement>) => trackCardClick(event, hackathon, analytics) : undefined;
 
   return (
     <article
+      onAuxClickCapture={handleTrackedClick}
+      onClickCapture={handleTrackedClick}
       className={`card-spotlight group @container relative flex w-full max-w-[56rem] min-w-0 flex-col overflow-hidden rounded-lg ${
         preview ? "" : "card-spotlight-grow"
       } ${

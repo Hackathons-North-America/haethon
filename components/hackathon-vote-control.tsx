@@ -183,6 +183,9 @@ export function HackathonVoteControl({
       <button
         aria-label={active ? `Remove your ${verb.toLowerCase()} from ${hackathonName}` : `${verb} ${hackathonName}`}
         aria-pressed={active}
+        // Read by a catalog card's click tracking (see HackathonCard).
+        data-card-action="vote"
+        data-card-value={value === 1 ? "up" : "down"}
         className={`grid shrink-0 place-items-center rounded-full transition-colors focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-pine disabled:cursor-default ${
           styles.button
         } ${active ? activeColor : `text-ink ${inert ? "opacity-45" : `${hoverColor} hover:bg-ink/5`}`}`}

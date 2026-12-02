@@ -23,6 +23,7 @@ import { LoginRequiredLink } from "@/components/login-required-dialog";
 import { NavUnderline } from "@/components/nav-underline";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { useViewerAuth } from "@/components/viewer-auth";
+import { analyticsClickAttributes } from "@/lib/analytics/click-attributes";
 import { isAdminRole } from "@/lib/auth-role";
 
 type NavLink = {
@@ -116,13 +117,17 @@ function ProfileCircle({ href, isSignedIn }: { href: string; isSignedIn: boolean
 
   if (!isSignedIn) {
     return (
-      <Link aria-label="Log in" className={`${circleButton} bg-ink/[0.06] text-ink hover:bg-ink/10`} href="/sign-in">
+      <Link
+        {...analyticsClickAttributes("nav_clicked", { element: "log_in", label: "Log in", href: "/sign-in" })}
+        aria-label="Log in"
+        className={`${circleButton} bg-ink/[0.06] text-ink hover:bg-ink/10`} href="/sign-in">
         <UserRound aria-hidden="true" className="size-5" />
       </Link>
     );
   }
 
   const props = {
+    ...analyticsClickAttributes("nav_clicked", { element: "profile", label: "My profile", href }),
     "aria-label": "My profile",
     className: `${circleButton} bg-moss/20 text-[15px] font-semibold text-pine hover:bg-moss/30`,
     href,
@@ -183,6 +188,7 @@ function NavMenu({
   return (
     <div className="relative" ref={containerRef}>
       <button
+        {...analyticsClickAttributes("nav_clicked", { element: "menu_toggle", label: "Menu" })}
         aria-controls={menuId}
         aria-expanded={open}
         aria-label="Menu"
@@ -218,6 +224,7 @@ function NavMenu({
                     key={href}
                   >
                     <NavigationLink
+                      {...analyticsClickAttributes("nav_clicked", { element: "menu_link", label, href })}
                       aria-current={active ? "page" : undefined}
                       className="-mx-5 flex flex-col gap-1 px-5 py-3 transition-colors hover:bg-ink/[0.04] focus-visible:bg-ink/[0.04] focus-visible:outline-none"
                       href={href}
@@ -234,6 +241,7 @@ function NavMenu({
               return (
                 <li key={href}>
                   <NavigationLink
+                    {...analyticsClickAttributes("nav_clicked", { element: "menu_link", label, href })}
                     aria-current={active ? "page" : undefined}
                     className={`flex min-h-11 items-center gap-3 px-5 text-sm font-medium transition-colors hover:bg-ink/[0.04] focus-visible:bg-ink/[0.04] focus-visible:outline-none ${
                       active ? "text-pine" : "text-ink/75 hover:text-ink"
@@ -260,7 +268,11 @@ function NavMenu({
               <li>
                 <div aria-hidden="true" className="mx-5 my-2 border-t border-ink/10" />
                 <SignOutButton redirectUrl="/">
-                  <button className={menuButtonRow} type="button">
+                  <button
+                    {...analyticsClickAttributes("nav_clicked", { element: "sign_out", label: "Sign out" })}
+                    className={menuButtonRow}
+                    type="button"
+                  >
                     <LogOut aria-hidden="true" className="size-4 shrink-0" />
                     Sign out
                   </button>
@@ -301,7 +313,11 @@ export function AppTopNav() {
         className="relative z-40 border-b border-ink/10 bg-paper has-[[data-nav-slot]:not(:empty)]:border-transparent has-[[data-nav-slot]:not(:empty)]:bg-transparent lg:has-[[data-nav-slot]:not(:empty)]:pt-4"
       >
         <div className="mx-auto flex max-w-[1800px] flex-wrap items-center justify-between gap-x-4 px-5 sm:px-8 lg:grid lg:min-h-20 lg:has-[[data-nav-slot]:not(:empty)]:min-h-[68px] lg:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] lg:px-12">
-          <Link className="flex min-h-16 items-center justify-self-start" href={isSignedIn ? "/hackathons" : "/"}>
+          <Link
+            {...analyticsClickAttributes("nav_clicked", { element: "logo", href: isSignedIn ? "/hackathons" : "/" })}
+            className="flex min-h-16 items-center justify-self-start"
+            href={isSignedIn ? "/hackathons" : "/"}
+          >
             <BrandLogo />
           </Link>
 
@@ -317,6 +333,11 @@ export function AppTopNav() {
 
           <div className="flex items-center gap-2 justify-self-end">
             <LoginRequiredLink
+              {...analyticsClickAttributes("nav_clicked", {
+                element: "add_hackathon",
+                label: "Add a hackathon",
+                href: "/submit",
+              })}
               className="group hidden min-h-11 items-center whitespace-nowrap rounded-full px-4 text-[15px] font-semibold text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-pine sm:inline-flex lg:max-[1079px]:hidden"
               href="/submit"
             >
@@ -345,6 +366,7 @@ export function AppTopNav() {
             return (
               <li className="flex-1" key={href}>
                 <NavigationLink
+                  {...analyticsClickAttributes("nav_clicked", { element: "tab_bar_link", label, href })}
                   aria-current={active ? "page" : undefined}
                   aria-label={label}
                   className="flex h-14 items-center justify-center focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-pine"

@@ -14,8 +14,9 @@ init({
   dsn: process.env.NEXT_PUBLIC_SENTRY_DSN || undefined,
   enabled: Boolean(process.env.NEXT_PUBLIC_SENTRY_DSN),
   tracesSampleRate: 0.1,
-  replaysSessionSampleRate: 0,
-  replaysOnErrorSampleRate: 1,
+  // No Replay options: the Replay integration is not among the imports above,
+  // so it is tree-shaken out and they would do nothing. Session replay comes
+  // from PostHog (components/providers/posthog-provider.tsx).
 });
 
 export { captureException, captureRouterTransitionStart };

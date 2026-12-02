@@ -2,6 +2,8 @@
 
 import { useEffect } from "react";
 
+import { reportBoundaryError } from "@/lib/monitoring/report-boundary-error";
+
 export default function GlobalError({
   error,
   reset,
@@ -10,16 +12,7 @@ export default function GlobalError({
   reset: () => void;
 }) {
   useEffect(() => {
-    // Loaded on demand: a static import would put the whole Sentry SDK in the
-    // chunks every page downloads, just for the rare time this boundary shows.
-    // Without a DSN there is nowhere to report to, so the SDK is never fetched.
-    if (!process.env.NEXT_PUBLIC_SENTRY_DSN) {
-      return;
-    }
-
-    void import("@/lib/monitoring/sentry-browser")
-      .then((sentry) => sentry.captureException(error))
-      .catch(() => undefined);
+    reportBoundaryError(error, "global");
   }, [error]);
 
   // global-error replaces the root layout when it renders, so it must

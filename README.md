@@ -322,6 +322,10 @@ that role and itself.
 <summary><strong>PostHog, Sentry, and UploadThing</strong></summary>
 
 - Add the PostHog public project key and host to enable client-side analytics.
+  The custom events (catalog card clicks, search bar clicks and searches,
+  landing and nav clicks) are defined in `lib/analytics/events.ts`. Heatmaps
+  are on in code; session replay also has to be enabled in the PostHog
+  project under Settings → Session replay. Inputs are masked in recordings.
 - Add the Sentry DSN for reporting. Organization, project, and auth token
   values enable authenticated source-map handling during production builds.
 - Add an UploadThing token to enable the image uploader in the admin console.

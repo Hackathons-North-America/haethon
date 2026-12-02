@@ -5,6 +5,7 @@ import dynamic from "next/dynamic";
 import { useEffect, useState } from "react";
 
 import { LoginRequiredDialog, LoginRequiredProvider } from "@/components/login-required-dialog";
+import { AnalyticsClickListener } from "@/components/providers/analytics-click-listener";
 import { AuthHintSync } from "@/components/viewer-auth";
 import { Toaster } from "@/components/toaster";
 
@@ -48,7 +49,12 @@ export function AppProviders({ children }: { children: React.ReactNode }) {
     <ClerkProvider>
       <LoginRequiredProvider>
         <AuthHintSync />
-        {analyticsEnabled ? <DeferredAnalytics /> : null}
+        {analyticsEnabled ? (
+          <>
+            <AnalyticsClickListener />
+            <DeferredAnalytics />
+          </>
+        ) : null}
         {children}
         <LoginRequiredDialog />
         <Toaster />
