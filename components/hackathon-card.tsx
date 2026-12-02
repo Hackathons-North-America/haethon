@@ -817,6 +817,7 @@ export function HackathonCard({
   compact = false,
   cornerAction,
   hackathon,
+  hideCover = false,
   layout = "cover",
   preview = false,
   showSource = false,
@@ -828,6 +829,9 @@ export function HackathonCard({
   /* Optional footer control, such as the pipeline board's remove button. */
   cornerAction?: ReactNode;
   hackathon: HackathonCardData;
+  /* The catalog's Simple view: no cover band at all, picture or wash, so the
+     card starts at the date/name grid. */
+  hideCover?: boolean;
   /* The bookmark page keeps the original compact, square-logo card design. */
   layout?: "cover" | "bookmark";
   preview?: boolean;
@@ -853,7 +857,7 @@ export function HackathonCard({
   const streak = SHOW_CARD_STREAK ? getCardStreak(hackathon.name) : null;
   /* A cover with no image gets a seeded two-bloom wash instead, whatever
      SHOW_CARD_STREAK says: it stands in for the missing picture. */
-  const coverStreak = hackathon.image ? null : getCoverWash(hackathon.name);
+  const coverStreak = hideCover || hackathon.image ? null : getCoverWash(hackathon.name);
   const handleTrackedClick =
     analytics && !preview ? (event: MouseEvent<HTMLElement>) => trackCardClick(event, hackathon, analytics) : undefined;
 
@@ -878,40 +882,42 @@ export function HackathonCard({
           7px is the card's 8px radius less its 1px border, so the top corners
           follow the card's inner edge exactly. The bottom corners stay square
           so the cover meets the divider beneath it flush. */}
-      <div
-        className={`relative shrink-0 overflow-hidden rounded-t-[7px] ${
-          compact ? "aspect-[5/2]" : "aspect-[2/1]"
-        }`}
-      >
-        {hackathon.image ? (
-          <CardCoverImage hackathon={hackathon} />
-        ) : coverStreak ? (
-          /* No image: a brown-to-color gradient and its grain fill the
-             cover, with the full name set as a title in the top-left corner.
-             The name is aria-hidden because the card's h2 already says it. */
-          <span
-            aria-hidden="true"
-            className="relative block size-full bg-paper"
-            style={{ backgroundImage: coverStreak.wash }}
-          >
+      {hideCover ? null : (
+        <div
+          className={`relative shrink-0 overflow-hidden rounded-t-[7px] ${
+            compact ? "aspect-[5/2]" : "aspect-[2/1]"
+          }`}
+        >
+          {hackathon.image ? (
+            <CardCoverImage hackathon={hackathon} />
+          ) : coverStreak ? (
+            /* No image: a brown-to-color gradient and its grain fill the
+               cover, with the full name set as a title in the top-left corner.
+               The name is aria-hidden because the card's h2 already says it. */
             <span
-              className="pointer-events-none absolute inset-0 opacity-70 mix-blend-overlay"
-              style={{
-                backgroundImage: STREAK_NOISE_URI,
-                maskImage: coverStreak.mask,
-                WebkitMaskImage: coverStreak.mask,
-              }}
-            />
-            <span
-              className={`absolute left-4 top-4 max-w-[80%] text-left text-[1.6rem] font-semibold leading-[1.05] tracking-[-0.045em] text-[#f3ece1] @[26rem]:left-5 @[26rem]:top-5 @[26rem]:text-[2rem] ${
-                compact ? "line-clamp-2" : "line-clamp-3"
-              }`}
+              aria-hidden="true"
+              className="relative block size-full bg-paper"
+              style={{ backgroundImage: coverStreak.wash }}
             >
-              {hackathon.name}
+              <span
+                className="pointer-events-none absolute inset-0 opacity-70 mix-blend-overlay"
+                style={{
+                  backgroundImage: STREAK_NOISE_URI,
+                  maskImage: coverStreak.mask,
+                  WebkitMaskImage: coverStreak.mask,
+                }}
+              />
+              <span
+                className={`absolute left-4 top-4 max-w-[80%] text-left text-[1.6rem] font-semibold leading-[1.05] tracking-[-0.045em] text-[#f3ece1] @[26rem]:left-5 @[26rem]:top-5 @[26rem]:text-[2rem] ${
+                  compact ? "line-clamp-2" : "line-clamp-3"
+                }`}
+              >
+                {hackathon.name}
+              </span>
             </span>
-          </span>
-        ) : null}
-      </div>
+          ) : null}
+        </div>
+      )}
 
       {/* The tinted wash (when SHOW_CARD_STREAK is on) is the grid's own background so it paints under the
           columns' text; only the grain rides above as an overlay. The grid's
@@ -919,9 +925,13 @@ export function HackathonCard({
           cover so it spans the card's full width. A
           shade darker than the card's other lines so it reads as the main
           divide. Like every inner line it is a spotlight rule laid over a
-          transparent border, so layout keeps the border's 1px. */}
+          transparent border, so layout keeps the border's 1px. With the cover
+          hidden there is nothing to divide, so the rule goes too and the
+          card's own outline is the top edge. */}
       <div
-        className="relative grid min-w-0 flex-1 grid-cols-[6.5rem_minmax(0,1fr)] border-t border-transparent @[26rem]:grid-cols-[8.5rem_minmax(0,1fr)]"
+        className={`relative grid min-w-0 flex-1 grid-cols-[6.5rem_minmax(0,1fr)] @[26rem]:grid-cols-[8.5rem_minmax(0,1fr)] ${
+          hideCover ? "" : "border-t border-transparent"
+        }`}
         style={streak ? { backgroundImage: streak.wash } : undefined}
       >
         {streak ? (
@@ -935,11 +945,13 @@ export function HackathonCard({
             }}
           />
         ) : null}
-        <span
-          aria-hidden="true"
-          className="card-spotlight-rule pointer-events-none absolute inset-x-0 -top-px h-px"
-          data-card-rule="strong"
-        />
+        {hideCover ? null : (
+          <span
+            aria-hidden="true"
+            className="card-spotlight-rule pointer-events-none absolute inset-x-0 -top-px h-px"
+            data-card-rule="strong"
+          />
+        )}
         <div className="relative flex min-w-0 flex-col border-r border-transparent px-4 py-6 @[26rem]:px-5 @[26rem]:py-7">
           <span
             aria-hidden="true"

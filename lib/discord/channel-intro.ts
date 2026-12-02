@@ -9,7 +9,7 @@ import { formatDateRange, formatLocationParts } from "@/lib/hackathons/card-form
      Website: <https://luma.com/81gujx6h>
 
      A family-friendly hackathon where…
-     track it at https://hna.dev/hackathons/halifax-family-hackathon-with-curioseed
+     track it at https://hna.dev/hackathons?open=halifax-family-hackathon-with-curioseed
 
      React for a DM reminder from HNA Sync:
      ❤️ when applications open
@@ -17,8 +17,12 @@ import { formatDateRange, formatLocationParts } from "@/lib/hackathons/card-form
      2️⃣ a week before it starts
      Remove your reaction anytime to stop.
 
-   The website sits in <> so Discord doesn't unfurl it. That leaves the
-   hna.dev link as the one preview card, pointing hackers at the tracker. */
+   The bot posts it with Discord's suppress-embeds flag (lib/discord/sync.ts),
+   so no link turns into a preview card. The website also sits in <>, which
+   keeps it from unfurling even if the flag is ever dropped.
+
+   The hna.dev link opens the catalog with the hackathon's side panel on top
+   (components/hackathon-catalog.tsx reads ?open=), not the full detail page. */
 
 export type ChannelIntroInput = {
   appUrl: string;
@@ -117,7 +121,7 @@ export function channelIntroMessage(input: ChannelIntroInput) {
     lines.push(escapeDiscordMarkdown(blurb));
   }
 
-  lines.push(`track it at ${input.appUrl}/hackathons/${input.slug}`);
+  lines.push(`track it at ${input.appUrl}/hackathons?open=${input.slug}`);
 
   return withReminderSection(lines.join("\n"));
 }

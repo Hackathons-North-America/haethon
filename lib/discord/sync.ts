@@ -1,7 +1,7 @@
 import { and, eq, gt, gte, inArray, isNotNull, isNull, lt, ne, or, sql } from "drizzle-orm";
 import type { REST } from "@discordjs/rest";
 import * as Sentry from "@sentry/nextjs";
-import { ChannelType, Routes, type APIUser, type RESTGetAPIChannelMessagesPinsResult } from "discord-api-types/v10";
+import { ChannelType, MessageFlags, Routes, type APIUser, type RESTGetAPIChannelMessagesPinsResult } from "discord-api-types/v10";
 
 import { db } from "@/lib/db";
 import {
@@ -238,6 +238,8 @@ async function postAndPinChannelIntro(rest: REST, channelSnowflake: string, targ
       body: {
         allowed_mentions: { parse: [] },
         content: channelIntroMessage({ ...target, appUrl: env.NEXT_PUBLIC_APP_URL }),
+        // No link preview cards under the intro: it already says everything.
+        flags: MessageFlags.SuppressEmbeds,
       },
     })) as { id: string };
 
