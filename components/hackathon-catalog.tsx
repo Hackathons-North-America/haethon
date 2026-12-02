@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
+import { useRouter } from "next/navigation";
 
 import type { HackathonCardData } from "@/components/hackathon-card";
 import { HackathonSearch } from "@/components/hackathon-search";
@@ -54,6 +55,8 @@ export function HackathonCatalog({
   const [urlSearch, setUrlSearch] = useState<string | null>(() => (isHydrating ? null : window.location.search));
   const viewerCards = useViewerCardHydration();
   const requestedViewerStateRef = useRef(false);
+  const router = useRouter();
+  const openedPanelRef = useRef(false);
 
   /* After hydration, before the browser paints: read the URL, and lift the
      boot script's "hide the static cards" mark now that the right view is in
@@ -86,6 +89,36 @@ export function HackathonCatalog({
 
   // Keeps those copies fresh while the tab stays open.
   useEffect(() => startCatalogRefresh(), []);
+
+  /* /hackathons?open=<slug> (the link in each Discord channel's pinned intro,
+     lib/discord/channel-intro.ts) opens that hackathon's side panel over the
+     catalog. A direct visit to /hackathons/<slug> would give the full page:
+     the panel only intercepts client-side navigation, so this makes one.
+
+     The push waits a task. On mount HackathonSearch rewrites this entry's
+     query string from its filters (in a microtask), and Next treats that
+     replaceState as a newer navigation that cancels one still in flight. Going
+     after it also means ?open= is gone from the entry below the panel, so
+     closing it (router.back()) returns to the plain catalog instead of
+     reopening it. */
+  useEffect(() => {
+    if (urlSearch === null || openedPanelRef.current) {
+      return;
+    }
+
+    const slug = new URLSearchParams(urlSearch).get("open");
+
+    if (!slug || !/^[a-z0-9-]+$/.test(slug)) {
+      return;
+    }
+
+    const timer = window.setTimeout(() => {
+      openedPanelRef.current = true;
+      router.push(`/hackathons/${slug}`, { scroll: false });
+    });
+
+    return () => window.clearTimeout(timer);
+  }, [router, urlSearch]);
 
   useEffect(() => {
     if (urlSearch === null || !showsStaticCards || !initialHackathons || requestedViewerStateRef.current) {
