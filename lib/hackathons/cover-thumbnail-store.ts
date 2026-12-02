@@ -39,7 +39,10 @@ export async function uploadCoverThumbnailFiles(files: CoverThumbnailFile[]) {
         .catch(() => undefined);
     }
 
-    throw new Error(`UploadThing upload failed: ${failure.error!.message}`);
+    // UploadThing's own message is a generic "Failed to upload file"; the
+    // HTTP failure behind it (status, network error) is only on its cause,
+    // so keep the error as our cause for Sentry to show the whole chain.
+    throw new Error(`UploadThing upload failed: ${failure.error!.message}`, { cause: failure.error });
   }
 
   return results.map((result) => result.data!.ufsUrl);
