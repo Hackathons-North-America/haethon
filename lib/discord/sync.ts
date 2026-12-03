@@ -63,6 +63,9 @@ type MappedChannel = {
   hackathonId: string | null;
   nameOverride: string | null;
   recordId: string;
+  /* Taken over from the untracked channels on the guild during this run, so it
+     has no intro of the bot's yet. */
+  adopted?: boolean;
 };
 
 type SyncTarget = {
@@ -325,6 +328,11 @@ export async function validateExistingDiscordChannel(channelSnowflake: string) {
  * Attaches a pre-existing text channel in the configured guild to a hackathon's
  * series. The next normal sync manages its name, topic, and category. Replacing
  * an assignment only changes Haethon's mapping; it never deletes the old channel.
+ *
+ * `switched` is true when the series ends up in a different channel than it
+ * had (or had none). The old intro pin is forgotten then, because it sits in
+ * the other channel. The caller posts a new one with `pinHackathonChannelIntro`
+ * once the sync has renamed and filed the channel.
  */
 export async function assignExistingDiscordChannel(hackathonId: string, channelSnowflake: string) {
   const rest = discordRest();
@@ -376,7 +384,7 @@ export async function assignExistingDiscordChannel(hackathonId: string, channelS
       .set({ hackathonId })
       .where(eq(discordChannels.id, current.id));
 
-    return { channelSnowflake, status: "assigned" as const };
+    return { channelSnowflake, status: "assigned" as const, switched: false };
   }
 
   const channel = await fetchExistingTextChannel(rest, guildSnowflake, channelSnowflake);
@@ -402,6 +410,8 @@ export async function assignExistingDiscordChannel(hackathonId: string, channelS
         channelSnowflake,
         guildId,
         hackathonId,
+        introHackathonId: null,
+        introMessageSnowflake: null,
         name: channel.name,
         nameOverride: null,
         seriesId,
@@ -417,7 +427,55 @@ export async function assignExistingDiscordChannel(hackathonId: string, channelS
     });
   }
 
-  return { channelSnowflake, status: "assigned" as const };
+  return { channelSnowflake, status: "assigned" as const, switched: true };
+}
+
+/**
+ * Posts and pins a hackathon's intro, with its reminder reactions, in the
+ * channel its record points at, replacing the bot's earlier pins there. Used
+ * after an admin moves a hackathon to a different channel. Best-effort, like
+ * every intro: a Discord failure is reported, not thrown.
+ */
+export async function pinHackathonChannelIntro(hackathonId: string) {
+  const rest = discordRest();
+
+  if (!rest) {
+    return;
+  }
+
+  const [row] = await db
+    .select({ ...syncTargetColumns, channelSnowflake: discordChannels.channelSnowflake })
+    .from(hackathons)
+    .innerJoin(discordChannels, eq(discordChannels.hackathonId, hackathons.id))
+    .leftJoin(hackathonLocations, eq(hackathonLocations.hackathonId, hackathons.id))
+    .leftJoin(hackathonDates, eq(hackathonDates.hackathonId, hackathons.id))
+    .where(eq(hackathons.id, hackathonId))
+    .limit(1);
+
+  if (!row?.seriesId) {
+    return;
+  }
+
+  const { channelSnowflake, ...target } = row;
+
+  await postAndPinChannelIntro(rest, channelSnowflake, { ...target, seriesId: row.seriesId }, true);
+}
+
+/**
+ * Moves a hackathon onto one of its duplicate channels (an untracked channel
+ * with a matching name, from the /admin/discord duplicates notice). The sync
+ * then renames and files the channel, and a fresh intro is pinned in it. The
+ * channel it leaves is not touched; the admin deletes it on Discord.
+ */
+export async function switchToDuplicateDiscordChannel(hackathonId: string, channelSnowflake: string) {
+  const { switched } = await assignExistingDiscordChannel(hackathonId, channelSnowflake);
+  const result = await syncHackathonDiscordChannel(hackathonId);
+
+  if (switched) {
+    await pinHackathonChannelIntro(hackathonId);
+  }
+
+  return result;
 }
 
 type GuildChannelDirectory = ReturnType<typeof createGuildChannelDirectory>;
@@ -661,6 +719,7 @@ async function adoptRetiredChannel(ctx: SyncContext, target: SyncTarget, parentI
   }
 
   const mapped: MappedChannel = {
+    adopted: true,
     channelSnowflake: candidate.id,
     hackathonId: null,
     nameOverride: null,
@@ -771,6 +830,9 @@ async function syncTargetWithContext(ctx: SyncContext, target: SyncTarget) {
   // (or the "deleted" parking category), or taken over from an earlier
   // edition. Its pinned intro is replaced with this edition's.
   let revived = false;
+  // A hand-made channel the bot just took over. Its reminder pin has to be
+  // posted here, since the bot's earlier pin (if any) was somewhere else.
+  let adopted = mapped?.adopted ?? false;
 
   if (channelSnowflake) {
     let existing = await ctx.directory.getChannel(channelSnowflake);
@@ -778,9 +840,10 @@ async function syncTargetWithContext(ctx: SyncContext, target: SyncTarget) {
     if (!existing) {
       // The channel was deleted on Discord itself. Reuse a matching hand-made
       // channel if one exists. Otherwise fall through to create a replacement.
-      // Either way the same record is kept, with its series link and any pin.
+      // Either way the same record is kept, with its series link.
       existing = await findAdoptableUntrackedChannel(ctx.directory, hackathonChannelMatchKey(target.name), parentId);
       channelSnowflake = existing?.id;
+      adopted = Boolean(existing);
     }
 
     if (existing && channelSnowflake && active) {
@@ -878,7 +941,11 @@ async function syncTargetWithContext(ctx: SyncContext, target: SyncTarget) {
 
   ctx.touchedSnowflakes.add(channelSnowflake);
 
-  if (action === "created" || revived) {
+  if (mapped) {
+    mapped.adopted = false;
+  }
+
+  if (action === "created" || revived || adopted) {
     await postAndPinChannelIntro(ctx.rest, channelSnowflake, target, action !== "created");
   }
 

@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 
 import { serializeAdminHackathon } from "@/components/admin/hackathon-admin-item";
 import { requireAdminUser } from "@/lib/auth";
-import { assignExistingDiscordChannel } from "@/lib/discord/sync";
+import { assignExistingDiscordChannel, pinHackathonChannelIntro } from "@/lib/discord/sync";
 import {
   deleteHackathon,
   getAdminHackathon,
@@ -51,9 +51,7 @@ export async function PATCH(request: Request, context: RouteContext) {
   try {
     const { discordChannelId, source, hnaApproved, ...payload } = parsed.data;
 
-    if (discordChannelId) {
-      await assignExistingDiscordChannel(id, discordChannelId);
-    }
+    const channel = discordChannelId ? await assignExistingDiscordChannel(id, discordChannelId) : null;
 
     if (source !== undefined) {
       await setHackathonSource(id, source);
@@ -63,7 +61,14 @@ export async function PATCH(request: Request, context: RouteContext) {
       await setHackathonHnaApproved(id, hnaApproved);
     }
 
+    // Saving runs the sync, which renames and files the newly attached channel.
     const data = await updatePublishedHackathon(id, payload);
+
+    // A different channel has no reminder pin of this hackathon's yet. Posted
+    // after the save so it shows the edit's dates and details.
+    if (channel?.switched) {
+      await pinHackathonChannelIntro(id);
+    }
 
     return NextResponse.json({ data: serializeAdminHackathon(data) });
   } catch (error) {

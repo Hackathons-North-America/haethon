@@ -30,7 +30,14 @@ export default async function AdminDiscordPage() {
 
       <DiscordChannelRequests initialJobs={openJobs} />
 
-      <DiscordChannelManager overview={overview} />
+      {/* Keyed on the listing so a refresh after switching a duplicate channel
+          remounts it with the new names instead of its stale local copy. */}
+      <DiscordChannelManager
+        key={overview.groups
+          .flatMap((group) => group.channels.map((entry) => `${entry.channelSnowflake}:${entry.name}:${entry.tracked?.id ?? ""}`))
+          .join("|")}
+        overview={overview}
+      />
     </div>
   );
 }

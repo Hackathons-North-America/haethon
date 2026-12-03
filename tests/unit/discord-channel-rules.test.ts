@@ -19,7 +19,29 @@ describe("Discord channel rules", () => {
         name: "Hack North 2026",
         startsAt: new Date("2026-09-13T00:00:00.000Z"),
       })
-    ).toBe("sep-13-hack-north-2026");
+    ).toBe("sep-13-hack-north");
+  });
+
+  it("drops year words from the name but keeps the rest", () => {
+    expect(
+      channelNameForHackathon({
+        name: "Hack Canada 2027",
+        startsAt: new Date("2027-01-08T00:00:00.000Z"),
+      })
+    ).toBe("jan-08-hack-canada");
+    expect(channelNameForHackathon({ name: "2027 Hack the Valley X", startsAt: null })).toBe("hack-the-valley-x");
+    // A number that only looks like a year inside a word stays.
+    expect(channelNameForHackathon({ name: "Hack2027", startsAt: null })).toBe("hack2027");
+  });
+
+  it("counts the five-word limit after years are dropped", () => {
+    expect(channelNameForHackathon({ name: "One Two Three Four 2027 Five Six", startsAt: null })).toBe(
+      "one-two-three-four-five"
+    );
+  });
+
+  it("keeps the year when it is the whole name", () => {
+    expect(channelNameForHackathon({ name: "2027", startsAt: null })).toBe("2027");
   });
 
   it("pads single-digit start days", () => {
@@ -28,7 +50,7 @@ describe("Discord channel rules", () => {
         name: "Delta Hacks 2027",
         startsAt: new Date("2027-01-05T00:00:00.000Z"),
       })
-    ).toBe("jan-05-delta-hacks-2027");
+    ).toBe("jan-05-delta-hacks");
   });
 
   it("places active Canadian and US hackathons in their own categories", () => {
@@ -109,8 +131,14 @@ describe("Discord channel reuse key", () => {
     expect(channelReuseKey("delta-hacks-2027")).toBe("delta-hacks");
   });
 
+  it("strips unpadded days from hand-made date prefixes", () => {
+    expect(channelReuseKey("jan-8-hack-canada")).toBe("hack-canada");
+    expect(channelReuseKey("jan-08-hack-canada-2027")).toBe("hack-canada");
+  });
+
   it("returns an empty key when nothing but a date or year remains", () => {
     expect(channelReuseKey("sep-13-2026")).toBe("");
+    expect(channelReuseKey("sep-3-2026")).toBe("");
   });
 });
 
@@ -122,6 +150,15 @@ describe("Discord channel match key", () => {
     expect(channelMatchKey("hackthenorth")).toBe(key);
     expect(channelMatchKey("hack-the-north-2026")).toBe(key);
     expect(channelMatchKey("sep-12-hack-the-north")).toBe(key);
+    expect(channelMatchKey("sep-2-hack-the-north")).toBe(key);
+  });
+
+  it("matches a hand-made unpadded-day channel to the next edition", () => {
+    const key = hackathonChannelMatchKey("Hack Canada 2027");
+
+    expect(key).toBe("hackcanada");
+    expect(channelMatchKey("jan-8-hack-canada")).toBe(key);
+    expect(channelMatchKey("Jan-8-Hack-Canada")).toBe(key);
   });
 
   it("ignores case, emoji, punctuation, and accents", () => {
