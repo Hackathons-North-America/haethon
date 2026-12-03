@@ -27,8 +27,20 @@ if (typeof window !== "undefined" && !posthog.__loaded) {
       capture_pageview: false,
       capture_pageleave: true,
       // Autocapture is off to control event volume at scale — we instrument
-      // explicit events instead.
+      // explicit events instead (lib/analytics/events.ts).
       autocapture: false,
+      // Click, rage-click and scroll positions for PostHog's heatmap toolbar.
+      // Collected on their own channel, independent of autocapture.
+      capture_heatmaps: true,
+      // Session replay. Recording also has to be switched on in the PostHog
+      // project (Settings → Session replay); the recorder script is fetched
+      // from PostHog only then. Every input's value is masked, so typed text
+      // (search queries aside, which are sent as events) never reaches a
+      // recording.
+      disable_session_recording: false,
+      session_recording: {
+        maskAllInputs: true,
+      },
     });
 
     // Hands the live client to lib/analytics/client and flushes any events

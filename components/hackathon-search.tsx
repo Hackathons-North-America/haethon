@@ -17,9 +17,11 @@ import {
 import { AppNavCenter } from "@/components/app-nav-slot";
 import { NavUnderline } from "@/components/nav-underline";
 import { HackathonCard } from "@/components/hackathon-card";
-import type { HackathonCardData } from "@/components/hackathon-card";
+import type { HackathonCardAnalytics, HackathonCardData } from "@/components/hackathon-card";
 import type { ViewerCardHydration } from "@/components/use-viewer-card-hydration";
 import { WatercolorBackdrop } from "@/components/watercolor-backdrop";
+import { trackEvent } from "@/lib/analytics/events";
+import type { SearchBarElement, SearchTrigger } from "@/lib/analytics/events";
 import type { GeoPoint } from "@/lib/geo";
 import { readStoredCardView, subscribeToCardView, writeStoredCardView } from "@/lib/hackathons/card-view";
 import type { CardView } from "@/lib/hackathons/card-view";
@@ -89,6 +91,48 @@ function hasActiveFilters({
       travelReimbursement !== "any"
   );
 }
+
+/* The search_performed event for a result set that just landed. */
+function trackSearchPerformed(
+  filters: HackathonSearchFilters,
+  sort: CatalogSort,
+  trigger: SearchTrigger,
+  resultCount: number,
+  hasMore: boolean
+) {
+  const query = filters.name.trim();
+
+  trackEvent("search_performed", {
+    trigger,
+    query,
+    query_length: query.length,
+    countries: filters.countries,
+    format: filters.format,
+    date_period: filters.datePeriod,
+    distance_km: String(filters.distanceKm),
+    beginner_friendly: filters.beginnerFriendly === "on",
+    travel_reimbursement: filters.travelReimbursement === "on",
+    high_schoolers_only: filters.highSchoolersOnly === "on",
+    sort,
+    result_count: resultCount,
+    has_more: hasMore,
+  });
+}
+
+/* A click on one of the search bar's controls. */
+function trackSearchBarClick(element: SearchBarElement, details: { value?: string; selected?: boolean } = {}) {
+  trackEvent("search_bar_clicked", { element, ...details });
+}
+
+/* How a call to searchHackathons runs. A search with a trigger is a new
+   result set the visitor asked for and is reported once it lands; pages
+   appended by infinite scroll have none and are not. */
+type SearchOptions = {
+  offset?: number;
+  append?: boolean;
+  sortOrder?: CatalogSort;
+  trigger?: SearchTrigger;
+};
 
 function replaceSearchUrl(
   {
@@ -517,7 +561,7 @@ export function HackathonSearch({
      initial ones, which never change. */
   useEffect(() => {
     if (fetchOnMount) {
-      void searchHackathons(initialFilters, 0, false, initialSort);
+      void searchHackathons(initialFilters, { sortOrder: initialSort, trigger: "url" });
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -606,7 +650,7 @@ export function HackathonSearch({
     }
 
     autoLoadedOffsetRef.current = catalog.length;
-    void searchHackathons(appliedFilters, catalog.length, true);
+    void searchHackathons(appliedFilters, { offset: catalog.length, append: true });
   }, [appliedFilters, catalog.length, hasMore, hasSearched, isSearching, loadMoreVisible]);
 
   const cardHelpers = useMemo<HackathonCardHelpers>(
@@ -617,11 +661,12 @@ export function HackathonSearch({
     []
   );
   const cardView = useSyncExternalStore(subscribeToCardView, readStoredCardView, getServerCardView);
-  const renderCardNode =
-    renderCard ??
-    ((hackathon: HackathonCardData) => (
-      <HackathonCard hackathon={hackathon} hideCover={cardView === "simple"} showSource />
-    ));
+  const renderCardNode = (hackathon: HackathonCardData, analytics: HackathonCardAnalytics) =>
+    renderCard ? (
+      renderCard(hackathon, cardHelpers)
+    ) : (
+      <HackathonCard analytics={analytics} hackathon={hackathon} hideCover={cardView === "simple"} showSource />
+    );
 
   const selectedDateLabel = datePeriodOptions.find((option) => option.value === datePeriod)?.label ?? "Any date";
   const selectedDistanceLabel =
@@ -640,7 +685,7 @@ export function HackathonSearch({
 
     setSort(next);
     // A different order means different pages, so restart from the top.
-    void searchHackathons(appliedFilters, 0, false, next);
+    void searchHackathons(appliedFilters, { sortOrder: next, trigger: "sort" });
   }
 
   function selectCountry(country: string) {
@@ -694,14 +739,12 @@ export function HackathonSearch({
     setCountries(nextCountries);
     setCountryQuery("");
     setFormat(nextFormat);
-    void searchHackathons(nextFilters);
+    void searchHackathons(nextFilters, { trigger: "region_tab" });
   }
 
   async function searchHackathons(
     filters: HackathonSearchFilters,
-    offset = 0,
-    append = false,
-    sortOrder: CatalogSort = sort
+    { offset = 0, append = false, sortOrder = sort, trigger }: SearchOptions = {}
   ) {
     /* A new filter search supersedes any in-flight infinite-scroll request (or
        an earlier rapid preset click). Only responses from the current
@@ -731,7 +774,7 @@ export function HackathonSearch({
     const ready = peeked && (!needsVotes || peeked.votes) ? peeked : null;
 
     if (ready) {
-      showLocalPage(ready, filters, offset, append, sortOrder);
+      showLocalPage(ready, filters, offset, append, sortOrder, trigger);
       // Re-downloads the copy in the background once it's past its age.
       void loadCatalogSnapshot();
       return;
@@ -752,7 +795,7 @@ export function HackathonSearch({
       }
 
       if (snapshot) {
-        showLocalPage(snapshot, filters, offset, append, sortOrder);
+        showLocalPage(snapshot, filters, offset, append, sortOrder, trigger);
         return;
       }
 
@@ -813,6 +856,10 @@ export function HackathonSearch({
       setHasMore(body.hasMore);
       setAppliedFilters(filters);
       setHasSearched(true);
+
+      if (trigger) {
+        trackSearchPerformed(filters, sortOrder, trigger, body.data.length, body.hasMore);
+      }
     } catch {
       // Aborted by a newer search (or by leaving the page): not an error.
       if (abortController.signal.aborted || searchGeneration !== searchGenerationRef.current) {
@@ -839,7 +886,8 @@ export function HackathonSearch({
     filters: HackathonSearchFilters,
     offset: number,
     append: boolean,
-    sortOrder: CatalogSort
+    sortOrder: CatalogSort,
+    trigger: SearchTrigger | undefined
   ) {
     const page = searchCatalogSnapshot(snapshot, {
       filters,
@@ -875,6 +923,10 @@ export function HackathonSearch({
     setHasSearched(true);
     // Also ends the loading state of a slower search this one replaced.
     setIsSearching(false);
+
+    if (trigger) {
+      trackSearchPerformed(filters, sortOrder, trigger, cards.length, page.hasMore);
+    }
   }
 
   function clearSearch() {
@@ -899,7 +951,7 @@ export function HackathonSearch({
     setTravelReimbursement("any");
     setHighSchoolersOnly("any");
     setSearchError(null);
-    void searchHackathons(clearedFilters);
+    void searchHackathons(clearedFilters, { trigger: "clear" });
   }
 
   return (
@@ -947,7 +999,10 @@ export function HackathonSearch({
                       active ? "text-pine" : "text-ink/55"
                     }`}
                     key={preset.id}
-                    onClick={() => applyRegionPreset(preset.id)}
+                    onClick={() => {
+                      trackSearchBarClick("region_tab", { value: preset.id, selected: !active });
+                      applyRegionPreset(preset.id);
+                    }}
                     type="button"
                   >
                     {/* The underline hangs off the label, not the button, so it
@@ -973,7 +1028,9 @@ export function HackathonSearch({
             ref={filterFormRef}
             onSubmit={(event) => {
               event.preventDefault();
-              void searchHackathons(currentFilters);
+              // Covers the Search button and Enter in the Name field alike.
+              trackSearchBarClick("submit");
+              void searchHackathons(currentFilters, { trigger: "submit" });
             }}
           >
             {/* One bar, two rows. The primary row (Location · Date · Features)
@@ -1001,6 +1058,7 @@ export function HackathonSearch({
                   openPopover === "location" ? "" : "hover:bg-paper"
                 }`}
                 onClick={() => {
+                  trackSearchBarClick("location_field", { selected: openPopover !== "location" });
                   // Always reopen on the Country panel, per the merged-tab design.
                   setLocationMode("country");
                   setOpenPopover((current) => (current === "location" ? null : "location"));
@@ -1072,7 +1130,10 @@ export function HackathonSearch({
                             : "text-ink/55 after:bg-transparent hover:text-ink"
                         }`}
                         key={mode}
-                        onClick={() => setLocationMode(mode)}
+                        onClick={() => {
+                          trackSearchBarClick("location_mode_tab", { value: mode });
+                          setLocationMode(mode);
+                        }}
                         role="tab"
                         type="button"
                       >
@@ -1097,6 +1158,10 @@ export function HackathonSearch({
                         onKeyDown={(event) => {
                           if (event.key === "Enter" && filteredCountries[0]) {
                             event.preventDefault();
+                            trackSearchBarClick("country_option", {
+                              value: filteredCountries[0],
+                              selected: !countries.includes(filteredCountries[0]),
+                            });
                             toggleCountry(filteredCountries[0]);
                           }
                         }}
@@ -1114,7 +1179,10 @@ export function HackathonSearch({
                             aria-label={`Remove ${country}`}
                             className="inline-flex items-center gap-1.5 rounded-full border border-ink/10 bg-surface px-3 py-1.5 text-xs font-semibold text-ink hover:border-ink focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-pine/35"
                             key={country}
-                            onClick={() => removeCountry(country)}
+                            onClick={() => {
+                              trackSearchBarClick("country_chip_remove", { value: country });
+                              removeCountry(country);
+                            }}
                             type="button"
                           >
                             {country}
@@ -1140,7 +1208,10 @@ export function HackathonSearch({
                                 : "border-transparent bg-surface hover:bg-paper"
                             }`}
                             key={country}
-                            onClick={() => toggleCountry(country)}
+                            onClick={() => {
+                              trackSearchBarClick("country_option", { value: country, selected: !selected });
+                              toggleCountry(country);
+                            }}
                             role="option"
                             type="button"
                           >
@@ -1181,6 +1252,7 @@ export function HackathonSearch({
                             }`}
                             key={option.value}
                             onClick={() => {
+                              trackSearchBarClick("distance_option", { value: String(option.value) });
                               setDistanceKm(option.value);
 
                               if (option.value !== "any" && !origin && locationState === "idle") {
@@ -1217,7 +1289,10 @@ export function HackathonSearch({
                         <button
                           className="inline-flex min-h-9 items-center gap-2 rounded-full border border-ink/15 px-4 text-xs font-semibold text-ink transition-colors hover:border-ink focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-pine/35 disabled:opacity-50"
                           disabled={locationState === "locating"}
-                          onClick={locateWithBrowser}
+                          onClick={() => {
+                            trackSearchBarClick("precise_location");
+                            locateWithBrowser();
+                          }}
                           type="button"
                         >
                           <LocateFixed aria-hidden="true" className="size-3.5" />
@@ -1242,7 +1317,10 @@ export function HackathonSearch({
                 className={`relative flex min-h-16 w-full min-w-0 flex-col justify-center rounded-full px-7 py-2 text-left focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-pine/35 ${
                   openPopover === "date" ? "" : "hover:bg-paper"
                 }`}
-                onClick={() => setOpenPopover((current) => (current === "date" ? null : "date"))}
+                onClick={() => {
+                  trackSearchBarClick("date_field", { selected: openPopover !== "date" });
+                  setOpenPopover((current) => (current === "date" ? null : "date"));
+                }}
                 type="button"
               >
                 <span className="block text-xs font-semibold leading-4 text-ink">
@@ -1271,6 +1349,7 @@ export function HackathonSearch({
                         }`}
                         key={option.value}
                         onClick={() => {
+                          trackSearchBarClick("date_option", { value: option.value });
                           setDatePeriod(option.value);
                           setOpenPopover(null);
                         }}
@@ -1301,7 +1380,10 @@ export function HackathonSearch({
                 className={`relative flex min-h-16 w-full min-w-0 flex-col justify-center rounded-full px-7 py-2 text-left focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-pine/35 ${
                   openPopover === "features" ? "" : "hover:bg-paper"
                 }`}
-                onClick={() => setOpenPopover((current) => (current === "features" ? null : "features"))}
+                onClick={() => {
+                  trackSearchBarClick("features_field", { selected: openPopover !== "features" });
+                  setOpenPopover((current) => (current === "features" ? null : "features"));
+                }}
                 type="button"
               >
                 <span
@@ -1333,7 +1415,10 @@ export function HackathonSearch({
                             : "border-ink/15 bg-surface text-ink hover:border-ink"
                         }`}
                         key={tag.key}
-                        onClick={() => tag.setValue(active ? "any" : "on")}
+                        onClick={() => {
+                          trackSearchBarClick("feature_option", { value: tag.key, selected: !active });
+                          tag.setValue(active ? "any" : "on");
+                        }}
                         type="button"
                       >
                         <span
@@ -1365,7 +1450,10 @@ export function HackathonSearch({
                 className={`relative flex min-h-16 w-full min-w-0 flex-col justify-center rounded-full px-7 py-2 text-left focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-pine/35 ${
                   openPopover === "sort" ? "" : "hover:bg-paper"
                 }`}
-                onClick={() => setOpenPopover((current) => (current === "sort" ? null : "sort"))}
+                onClick={() => {
+                  trackSearchBarClick("sort_field", { selected: openPopover !== "sort" });
+                  setOpenPopover((current) => (current === "sort" ? null : "sort"));
+                }}
                 type="button"
               >
                 <span className="block text-xs font-semibold leading-4 text-ink">Sort</span>
@@ -1389,6 +1477,7 @@ export function HackathonSearch({
                         }`}
                         key={option.value}
                         onClick={() => {
+                          trackSearchBarClick("sort_option", { value: option.value });
                           setOpenPopover(null);
                           changeSort(option.value);
                         }}
@@ -1413,7 +1502,10 @@ export function HackathonSearch({
                 <button
                   aria-label="Clear hackathon search"
                   className="grid size-10 shrink-0 place-items-center rounded-full border border-ink/15 text-ink hover:border-ink focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-pine/35"
-                  onClick={clearSearch}
+                  onClick={() => {
+                    trackSearchBarClick("clear");
+                    clearSearch();
+                  }}
                   type="button"
                 >
                   <X aria-hidden="true" className="size-4" />
@@ -1466,7 +1558,10 @@ export function HackathonSearch({
               aria-controls={moreFiltersId}
               aria-expanded={moreFiltersOpen}
               className="absolute left-4 top-full mt-0.5 rounded-full px-3 py-1.5 text-sm font-semibold text-ink/55 transition-colors hover:text-ink md:left-full md:top-0 md:ml-2 md:mt-0 md:flex md:h-[calc(4rem+2px)] md:min-w-[4.5rem] md:shrink-0 md:items-center md:justify-center focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-pine/35"
-              onClick={() => setMoreFiltersOpen((open) => !open)}
+              onClick={() => {
+                trackSearchBarClick("more_toggle", { selected: !moreFiltersOpen });
+                setMoreFiltersOpen((open) => !open);
+              }}
               type="button"
             >
               {moreFiltersOpen ? "Fewer" : "More"}
@@ -1528,7 +1623,7 @@ export function HackathonSearch({
               </p>
               <button
                 className="mt-5 inline-flex min-h-11 items-center justify-center rounded-full border border-ink/15 px-6 text-sm font-semibold text-ink transition-colors hover:border-ink"
-                onClick={() => void searchHackathons(appliedFilters)}
+                onClick={() => void searchHackathons(appliedFilters, { trigger: "retry" })}
                 type="button"
               >
                 Try again
@@ -1538,14 +1633,19 @@ export function HackathonSearch({
             <>
               {upcomingHackathons.length ? (
                 <div className="grid grid-cols-1 gap-x-8 gap-y-14 sm:grid-cols-2 min-[90rem]:grid-cols-3">
-                  {upcomingHackathons.map((hackathon) => (
-                    <Fragment key={hackathon.id}>{renderCardNode(hackathon, cardHelpers)}</Fragment>
+                  {upcomingHackathons.map((hackathon, index) => (
+                    <Fragment key={hackathon.id}>
+                      {renderCardNode(hackathon, { position: index + 1, section: "upcoming" })}
+                    </Fragment>
                   ))}
                 </div>
               ) : null}
 
               {pastHackathons.length ? (
-                <details className={`group/archive ${upcomingHackathons.length ? "mt-14" : "mt-2"}`}>
+                <details
+                  className={`group/archive ${upcomingHackathons.length ? "mt-14" : "mt-2"}`}
+                  onToggle={(event) => trackEvent("catalog_archive_toggled", { open: event.currentTarget.open })}
+                >
                   <summary className="group/trigger flex cursor-pointer list-none items-center gap-4 rounded-full focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-pine/35 [&::-webkit-details-marker]:hidden">
                     <span aria-hidden="true" className="h-px flex-1 bg-ink/15" />
                     <span className="inline-flex min-h-11 items-center gap-2 px-4 font-mono text-[11px] font-semibold uppercase tracking-[0.16em] text-ink/75 transition-colors group-hover/trigger:text-ink">
@@ -1556,8 +1656,10 @@ export function HackathonSearch({
                     <span aria-hidden="true" className="h-px flex-1 bg-ink/15" />
                   </summary>
                   <div className="mt-6 grid grid-cols-1 gap-x-8 gap-y-14 sm:grid-cols-2 min-[90rem]:grid-cols-3">
-                    {pastHackathons.map((hackathon) => (
-                      <Fragment key={hackathon.id}>{renderCardNode(hackathon, cardHelpers)}</Fragment>
+                    {pastHackathons.map((hackathon, index) => (
+                      <Fragment key={hackathon.id}>
+                        {renderCardNode(hackathon, { position: index + 1, section: "archived" })}
+                      </Fragment>
                     ))}
                   </div>
                 </details>
@@ -1580,7 +1682,7 @@ export function HackathonSearch({
                   disabled={isSearching}
                   onClick={() => {
                     autoLoadedOffsetRef.current = -1;
-                    void searchHackathons(appliedFilters, catalog.length, true);
+                    void searchHackathons(appliedFilters, { offset: catalog.length, append: true });
                   }}
                   type="button"
                 >

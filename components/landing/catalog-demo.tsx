@@ -11,6 +11,7 @@ import { NavUnderline } from "@/components/nav-underline";
 import { usePrefersReducedMotion } from "@/components/use-prefers-reduced-motion";
 import { WatercolorBackdrop } from "@/components/watercolor-backdrop";
 import type { LandingDemoData } from "@/components/landing/catalog-demo-data";
+import { analyticsClickAttributes } from "@/lib/analytics/click-attributes";
 import { regionPresets } from "@/lib/hackathons/region-presets";
 
 /* The demo draws /hackathons at a desktop size and scales the whole page down
@@ -516,6 +517,11 @@ export function CatalogDemo({ data }: { data: LandingDemoData }) {
       </div>
 
       <Link
+        {...analyticsClickAttributes("landing_clicked", {
+          element: "catalog_demo",
+          label: "Browse hackathons",
+          href: "/hackathons",
+        })}
         aria-label="Browse hackathons"
         className="absolute inset-0 rounded-xl focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-pine"
         href="/hackathons"

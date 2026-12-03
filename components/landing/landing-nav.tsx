@@ -7,6 +7,7 @@ import { useEffect, useId, useRef, useState } from "react";
 
 import { BrandLogo } from "@/components/brand-logo";
 import { DiscordGlyph } from "@/components/discord-glyph";
+import { analyticsClickAttributes } from "@/lib/analytics/click-attributes";
 
 type MenuItem = { description: string; href: string; label: string };
 
@@ -79,6 +80,7 @@ function ProductsMenu() {
       ref={containerRef}
     >
       <button
+        {...analyticsClickAttributes("landing_clicked", { element: "products_menu", label: "Products" })}
         aria-controls={panelId}
         aria-expanded={open}
         className={`${navText} gap-1`}
@@ -110,6 +112,11 @@ function ProductsMenu() {
         <div className="w-80 rounded-2xl border border-ink/[0.06] bg-surface p-2 shadow-[0_24px_48px_-16px_rgba(0,0,0,0.25)]">
           {products.map((item) => (
             <Link
+              {...analyticsClickAttributes("landing_clicked", {
+                element: "products_item",
+                label: item.label,
+                href: item.href,
+              })}
               className="block rounded-xl px-4 py-3 text-left transition-colors hover:bg-ink/[0.04] focus-visible:bg-ink/[0.04] focus-visible:outline-none"
               href={item.href}
               key={item.label}
@@ -139,6 +146,7 @@ export function LandingNav() {
           {/* "?home" opts out of the proxy's signed-in redirect to /hackathons,
               so the logo always lands on the marketing homepage from here. */}
           <Link
+            {...analyticsClickAttributes("landing_clicked", { element: "nav_logo", href: "/?home" })}
             className="flex items-center rounded-md focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-ink"
             href="/?home"
           >
@@ -147,7 +155,12 @@ export function LandingNav() {
 
           <div className="ml-20 hidden items-center gap-12 lg:flex">
             {plainLinks.map(({ href, label }) => (
-              <Link className={navText} href={href} key={label}>
+              <Link
+                {...analyticsClickAttributes("landing_clicked", { element: "nav_link", label, href })}
+                className={navText}
+                href={href}
+                key={label}
+              >
                 {label}
               </Link>
             ))}
@@ -160,6 +173,11 @@ export function LandingNav() {
               join. External, so a plain anchor rather than a Link. Below md it
               shrinks to the icon alone. */}
           <a
+            {...analyticsClickAttributes("landing_clicked", {
+              element: "discord",
+              label: "Join our Discord",
+              href: DISCORD_INVITE_URL,
+            })}
             aria-label="Join our Discord"
             className="inline-flex size-10 items-center justify-center gap-2 rounded-full text-[17px] font-medium text-ink transition-colors hover:bg-ink/[0.06] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink md:w-auto md:px-[15px]"
             href={DISCORD_INVITE_URL}
@@ -174,6 +192,7 @@ export function LandingNav() {
               hidden, so signed-in users never see it flash. */}
           {isSignedIn === false ? (
             <Link
+              {...analyticsClickAttributes("landing_clicked", { element: "sign_in", label: "Sign in", href: "/sign-in" })}
               className="hidden h-10 items-center rounded-full border border-ink px-[15px] text-[17px] font-medium text-ink transition-colors hover:bg-ink/[0.05] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink sm:inline-flex"
               href="/sign-in"
             >
@@ -181,6 +200,11 @@ export function LandingNav() {
             </Link>
           ) : null}
           <Link
+            {...analyticsClickAttributes("landing_clicked", {
+              element: "go_to_app",
+              label: "Go to app",
+              href: "/hackathons",
+            })}
             className="inline-flex h-10 items-center rounded-full bg-ink px-[15px] text-[17px] font-medium text-surface transition-colors hover:bg-ink/80 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink"
             href="/hackathons"
           >

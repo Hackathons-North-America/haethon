@@ -7,6 +7,7 @@ import { HeroToolbox } from "@/components/landing/hero-toolbox";
 import { LandingNav } from "@/components/landing/landing-nav";
 import { TypewriterWord } from "@/components/landing/typewriter-word";
 import { WatercolorBackdrop } from "@/components/watercolor-backdrop";
+import { analyticsClickAttributes } from "@/lib/analytics/click-attributes";
 
 const heroAudiences = ["Student", "Corporate", "Professional"] as const;
 
@@ -56,6 +57,11 @@ export default function Home() {
           </p>
 
           <Link
+            {...analyticsClickAttributes("landing_clicked", {
+              element: "hero_cta",
+              label: "Browse hackathons",
+              href: "/hackathons",
+            })}
             className="mt-[34px] inline-flex h-[60px] items-center rounded-full bg-ink px-[26px] text-[20px] font-medium text-surface transition-colors hover:bg-ink/80 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink"
             href="/hackathons"
           >
@@ -76,6 +82,11 @@ export default function Home() {
               Filter by country, date, and format across the US and Canada, and upvote the events worth showing up for.
             </p>
             <Link
+              {...analyticsClickAttributes("landing_clicked", {
+                element: "catalog_section_link",
+                label: "Explore the catalog",
+                href: "/hackathons",
+              })}
               className="group mt-7 inline-flex items-center gap-1.5 text-[18px] font-medium text-ember focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-ember"
               href="/hackathons"
             >
