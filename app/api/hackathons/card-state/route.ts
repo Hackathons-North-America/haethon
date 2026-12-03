@@ -22,6 +22,17 @@ export async function GET(request: Request) {
   }
 
   const userId = await getCurrentUserId();
+
+  // Nothing to personalize, so no database work. The browser only asks while
+  // it believes the visitor is signed in, and re-asks once Clerk confirms it
+  // (use-viewer-card-hydration.ts); anything else asking without a session is
+  // a script varying ids to get uncached queries.
+  if (!userId) {
+    return NextResponse.json({ signedIn: false, data: {} } satisfies ViewerCardStateResponse, {
+      headers: { "Cache-Control": "private, no-store" },
+    });
+  }
+
   const cards = await applyUserCardState(
     ids.map((id) => ({ id })),
     userId

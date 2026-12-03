@@ -1,5 +1,7 @@
 import { after, NextResponse } from "next/server";
 
+import { readJsonBody } from "@/lib/api/request";
+import { publicErrorMessage } from "@/lib/api/errors";
 import { getCurrentIdentity, isOrganizerRole } from "@/lib/auth";
 import { getApprovedOrganizationIdsForUser, reviewHackathonSubmission } from "@/lib/hackathons/review-service";
 import { drainDiscordReviewQueueSafely } from "@/lib/discord/review-queue";
@@ -20,7 +22,7 @@ export async function POST(request: Request, context: RouteContext) {
     return NextResponse.json({ error: "Forbidden" }, { status: 403 });
   }
 
-  const parsed = reviewActionSchema.safeParse(await request.json());
+  const parsed = reviewActionSchema.safeParse(await readJsonBody(request));
 
   if (!parsed.success) {
     return NextResponse.json({ error: reviewActionErrorPayload(parsed.error) }, { status: 400 });
@@ -43,7 +45,7 @@ export async function POST(request: Request, context: RouteContext) {
     return NextResponse.json({ data: result });
   } catch (error) {
     return NextResponse.json(
-      { error: error instanceof Error ? error.message : "Unable to review submission." },
+      { error: publicErrorMessage(error, "Unable to review submission.") },
       { status: 400 }
     );
   }

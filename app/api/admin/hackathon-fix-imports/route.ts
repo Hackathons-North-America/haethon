@@ -1,5 +1,6 @@
 import { after, NextResponse } from "next/server";
 
+import { publicErrorMessage } from "@/lib/api/errors";
 import { requireAdminUserId } from "@/lib/auth";
 import { enqueueAndDrainSafely, submissionReviewItems } from "@/lib/discord/review-queue";
 import { importAdminHackathonFixItems, listHackathonSubmissions } from "@/lib/hackathons/review-service";
@@ -53,7 +54,7 @@ export async function POST(request: Request) {
     return NextResponse.json({ data: { ...result, submissions } }, { status: 201 });
   } catch (error) {
     return NextResponse.json(
-      { error: error instanceof Error ? error.message : "Unable to import fix queue." },
+      { error: publicErrorMessage(error, "Unable to import fix queue.") },
       { status: 400 }
     );
   }

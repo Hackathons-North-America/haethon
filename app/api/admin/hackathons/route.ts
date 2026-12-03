@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 
+import { publicErrorMessage } from "@/lib/api/errors";
 import { serializeAdminHackathon } from "@/components/admin/hackathon-admin-item";
 import { requireAdminUser } from "@/lib/auth";
 import {
@@ -70,7 +71,7 @@ export async function POST(request: Request) {
     return NextResponse.json({ data: serializeAdminHackathon(created) }, { status: 201 });
   } catch (error) {
     return NextResponse.json(
-      { error: error instanceof Error ? error.message : "Unable to create the hackathon." },
+      { error: publicErrorMessage(error, "Unable to create the hackathon.") },
       { status: 400 }
     );
   }

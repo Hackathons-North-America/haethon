@@ -1,6 +1,7 @@
 import { after, NextResponse } from "next/server";
 import { z } from "zod";
 
+import { publicErrorMessage } from "@/lib/api/errors";
 import { requireAdminUserId } from "@/lib/auth";
 import { startDiscordChannelJobs } from "@/lib/discord/channel-job-worker";
 import {
@@ -70,7 +71,7 @@ export async function POST(request: Request, context: RouteContext) {
     return NextResponse.json({ data: outcome }, { status: 202 });
   } catch (error) {
     return NextResponse.json(
-      { error: error instanceof Error ? error.message : "Unable to create the Discord channel." },
+      { error: publicErrorMessage(error, "Unable to create the Discord channel.") },
       { status: 400 }
     );
   }

@@ -15,6 +15,11 @@ export type CitySuggestion = {
 
 const SUGGESTION_LIMIT = 8;
 
+/** Escapes LIKE/ILIKE wildcards (and the escape character itself) for use with Postgres's default backslash escape. */
+export function escapeLikePattern(value: string) {
+  return value.replace(/[\\%_]/g, (char) => `\\${char}`);
+}
+
 /**
  * Autocomplete over the self-hosted GeoNames cities table — no external
  * geocoding API. Prefix matches rank above substring matches, then bigger
@@ -28,8 +33,11 @@ export async function searchCities(query: string): Promise<CitySuggestion[]> {
     return [];
   }
 
-  const pattern = `%${term}%`;
-  const prefixPattern = `${term}%`;
+  // Typed % and _ match literally, not as wildcards: "%%" would otherwise
+  // match every city, and each distinct query misses the CDN cache.
+  const literal = escapeLikePattern(term);
+  const pattern = `%${literal}%`;
+  const prefixPattern = `${literal}%`;
 
   const rows = await db
     .select({

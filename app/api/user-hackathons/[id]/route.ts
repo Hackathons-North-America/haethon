@@ -1,6 +1,7 @@
 import { and, eq } from "drizzle-orm";
 import { NextResponse } from "next/server";
 
+import { isUuid, readJsonBody } from "@/lib/api/request";
 import { getCurrentIdentity } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { userHackathons } from "@/lib/db/schema";
@@ -11,12 +12,17 @@ import {
 } from "@/lib/hackathons/attendance";
 import { applyPassiveAttendanceVerification } from "@/lib/hackathons/passive-verification";
 import { revalidatePublicProfiles } from "@/lib/profile/public-profile-cache";
+import { consumeRateLimit } from "@/lib/security/rate-limit";
 import { statusShouldInferAttendance } from "@/lib/hackathons/utils";
 import { userHackathonUpdateSchema } from "@/lib/validations/hackathon";
 
 type RouteContext = {
   params: Promise<{ id: string }>;
 };
+
+/* Each edit re-syncs attendance days and drops the cached public profile. */
+const EDIT_LIMIT = 60;
+const EDIT_WINDOW_MS = 60 * 1000;
 
 function stripUndefined<T extends Record<string, unknown>>(value: T) {
   return Object.fromEntries(Object.entries(value).filter(([, entry]) => entry !== undefined)) as Partial<T>;
@@ -29,13 +35,31 @@ export async function PATCH(request: Request, context: RouteContext) {
     return NextResponse.json({ error: "Unauthenticated" }, { status: 401 });
   }
 
-  const parsed = userHackathonUpdateSchema.safeParse(await request.json());
+  const parsed = userHackathonUpdateSchema.safeParse(await readJsonBody(request));
 
   if (!parsed.success) {
     return NextResponse.json({ error: parsed.error.flatten() }, { status: 400 });
   }
 
   const { id } = await context.params;
+
+  if (!isUuid(id)) {
+    return NextResponse.json({ error: "Saved hackathon not found." }, { status: 404 });
+  }
+
+  const rateLimit = await consumeRateLimit({
+    key: `user-hackathon-edit:${userContext.userId}`,
+    limit: EDIT_LIMIT,
+    windowMs: EDIT_WINDOW_MS,
+  });
+
+  if (!rateLimit.allowed) {
+    return NextResponse.json(
+      { error: "Too many changes. Try again shortly." },
+      { status: 429, headers: { "Retry-After": String(rateLimit.retryAfterSeconds) } }
+    );
+  }
+
   const values = stripUndefined(parsed.data);
 
   const [existing] = await db

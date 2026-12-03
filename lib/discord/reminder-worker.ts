@@ -1,6 +1,7 @@
 import { handleCallback, send } from "@vercel/queue";
 
 import { sendReminderChunk } from "@/lib/discord/event-reminders";
+import { isSignedQueueMessage, signQueueMessage } from "@/lib/security/queue-signature";
 
 const REMINDERS_TOPIC = "discord-reminders";
 /* A day of five-minute runs. Only a safety stop: a run with nothing left
@@ -12,7 +13,7 @@ type ReminderRunMessage = { day: string; step: number };
 /* Each step is its own message with its own key, so a repeated publish (a
    retried cron, a redelivered step) never starts a second chain. */
 async function publishStep(message: ReminderRunMessage, delaySeconds: number) {
-  await send(REMINDERS_TOPIC, message, {
+  await send(REMINDERS_TOPIC, signQueueMessage(REMINDERS_TOPIC, message), {
     delaySeconds,
     idempotencyKey: `reminders:${message.day}:${message.step}`,
   });
@@ -30,9 +31,24 @@ export async function startReminderRun(now = new Date()) {
   return { chunk: await sendReminderChunk(), queued: false as const };
 }
 
-export const consumeReminderRuns = handleCallback<ReminderRunMessage>(
+function isReminderRunMessage(message: unknown): message is ReminderRunMessage {
+  return (
+    isSignedQueueMessage(REMINDERS_TOPIC, message) &&
+    typeof message.day === "string" &&
+    Number.isInteger(message.step) &&
+    Number(message.step) >= 0
+  );
+}
+
+export const consumeReminderRuns = handleCallback<unknown>(
   async (message, metadata) => {
     if (metadata.topicName !== REMINDERS_TOPIC) return;
+
+    // Unsigned or tampered: not sent by this app (see queue-signature.ts). Dropped, not retried.
+    if (!isReminderRunMessage(message)) {
+      console.warn("Dropped an unsigned Discord reminder queue message.");
+      return;
+    }
 
     const result = await sendReminderChunk();
 

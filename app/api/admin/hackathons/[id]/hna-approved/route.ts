@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 
+import { publicErrorMessage } from "@/lib/api/errors";
 import { serializeAdminHackathon } from "@/components/admin/hackathon-admin-item";
 import { requireAdminUser } from "@/lib/auth";
 import { syncHackathonDiscordChannelSafely } from "@/lib/discord/sync";
@@ -45,7 +46,7 @@ export async function PATCH(request: Request, context: RouteContext) {
     return NextResponse.json({ data: serializeAdminHackathon(updated) });
   } catch (error) {
     return NextResponse.json(
-      { error: error instanceof Error ? error.message : "Unable to update HNA approval." },
+      { error: publicErrorMessage(error, "Unable to update HNA approval.") },
       { status: 400 }
     );
   }

@@ -1,25 +1,11 @@
-import { timingSafeEqual } from "node:crypto";
-
 import { asc, eq } from "drizzle-orm";
 
 import { db } from "@/lib/db";
 import { users } from "@/lib/db/schema";
+import { hasBearerSecret } from "@/lib/security/bearer-secret";
 
-/**
- * Whether an Authorization header carries the scraper's bearer secret.
- * Compared in constant time: this route writes to the catalog, so the secret
- * must not be recoverable by timing guesses. A missing secret matches nothing.
- */
-export function hasScraperSecret(authorization: string | null, secret: string | undefined) {
-  if (!authorization || !secret) {
-    return false;
-  }
-
-  const given = Buffer.from(authorization);
-  const expected = Buffer.from(`Bearer ${secret}`);
-
-  return given.length === expected.length && timingSafeEqual(given, expected);
-}
+/** Whether an Authorization header carries the scraper's bearer secret (constant-time; see hasBearerSecret). */
+export const hasScraperSecret = hasBearerSecret;
 
 /**
  * The user an unattended import is recorded under. Import submissions must

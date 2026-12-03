@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 
+import { publicErrorMessage } from "@/lib/api/errors";
 import { getCurrentIdentity, isOrganizerRole } from "@/lib/auth";
 import { canManageHackathon, listHackathonAttendees } from "@/lib/hackathons/checkin-service";
 
@@ -30,7 +31,7 @@ export async function GET(_request: Request, context: RouteContext) {
     return NextResponse.json({ data: attendees });
   } catch (error) {
     return NextResponse.json(
-      { error: error instanceof Error ? error.message : "Could not load attendees." },
+      { error: publicErrorMessage(error, "Could not load attendees.") },
       { status: 500 }
     );
   }

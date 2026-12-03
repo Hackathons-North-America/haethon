@@ -1,19 +1,16 @@
 import { cache } from "react";
 import { unstable_cache } from "next/cache";
-import { and, eq, inArray, isNotNull, sql } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
 
 import { db } from "@/lib/db";
 import { hackathonDates, hackathonLocations, hackathons, organizations } from "@/lib/db/schema";
+import { hasPublicDetailPage } from "@/lib/hackathons/public-visibility";
 import { discordLinkSql, trackedStatusSql, voteFieldsSql, voteStateFromRow } from "@/lib/hackathons/row-extras";
 import { EMPTY_VOTE_STATE } from "@/lib/hackathons/vote-state";
 
 /* Data for a hackathon's detail view, shared by the full /hackathons/[slug]
    page and the side panel that intercepts it from the catalog and the
    My Hackathons board. */
-
-/* "archived" is viewable here (unlike the catalog) so old links to
-   pre-half-year rows never land on a 404. */
-const publicStatuses = ["upcoming", "live", "completed", "archived"] as const;
 
 /* The hackathon's tag names, gathered in the same statement as the row. */
 const tagNamesSql = sql<string[]>`coalesce((
@@ -61,7 +58,7 @@ async function getHackathon(slug: string) {
     .leftJoin(hackathonLocations, eq(hackathonLocations.hackathonId, hackathons.id))
     .leftJoin(hackathonDates, eq(hackathonDates.hackathonId, hackathons.id))
     .where(
-      and(eq(hackathons.slug, slug), isNotNull(hackathons.publishedAt), inArray(hackathons.status, publicStatuses))
+      and(eq(hackathons.slug, slug), hasPublicDetailPage())
     )
     .limit(1);
 

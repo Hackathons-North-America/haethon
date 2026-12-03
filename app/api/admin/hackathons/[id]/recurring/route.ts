@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 
+import { publicErrorMessage } from "@/lib/api/errors";
 import { requireAdminUser } from "@/lib/auth";
 import { setHackathonSeriesRecurring } from "@/lib/hackathons/admin-service";
 import { serializeAdminHackathon } from "@/components/admin/hackathon-admin-item";
@@ -35,7 +36,7 @@ export async function PATCH(request: Request, context: RouteContext) {
     return NextResponse.json({ data: serializeAdminHackathon(updated) });
   } catch (error) {
     return NextResponse.json(
-      { error: error instanceof Error ? error.message : "Unable to update the recurring flag." },
+      { error: publicErrorMessage(error, "Unable to update the recurring flag.") },
       { status: 400 }
     );
   }

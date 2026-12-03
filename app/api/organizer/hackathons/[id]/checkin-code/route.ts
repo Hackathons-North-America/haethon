@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 
+import { publicErrorMessage } from "@/lib/api/errors";
 import { getCurrentIdentity, isOrganizerRole } from "@/lib/auth";
 import { canManageHackathon, getActiveCheckinCode, rotateCheckinCode } from "@/lib/hackathons/checkin-service";
 
@@ -42,7 +43,7 @@ export async function GET(_request: Request, context: RouteContext) {
     });
   } catch (error) {
     return NextResponse.json(
-      { error: error instanceof Error ? error.message : "Could not load the check in code." },
+      { error: publicErrorMessage(error, "Could not load the check in code.") },
       { status: 500 }
     );
   }
@@ -67,7 +68,7 @@ export async function POST(_request: Request, context: RouteContext) {
     );
   } catch (error) {
     return NextResponse.json(
-      { error: error instanceof Error ? error.message : "Could not generate a code." },
+      { error: publicErrorMessage(error, "Could not generate a code.") },
       { status: 500 }
     );
   }

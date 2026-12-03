@@ -1,6 +1,7 @@
 import { handleCallback, send } from "@vercel/queue";
 
 import { drainDiscordChannelJobs, drainDiscordChannelJobsSafely, nextDiscordChannelJobAttempt } from "@/lib/discord/channel-jobs";
+import { isSignedQueueMessage, signQueueMessage } from "@/lib/security/queue-signature";
 
 const CHANNEL_JOBS_TOPIC = "discord-channel-jobs";
 
@@ -8,7 +9,7 @@ const CHANNEL_JOBS_TOPIC = "discord-channel-jobs";
 export async function startDiscordChannelJobs(delaySeconds = 0) {
   if (process.env.VERCEL === "1") {
     try {
-      await send(CHANNEL_JOBS_TOPIC, {}, { delaySeconds });
+      await send(CHANNEL_JOBS_TOPIC, signQueueMessage(CHANNEL_JOBS_TOPIC, {}), { delaySeconds });
       return;
     } catch (error) {
       console.error("Could not wake the Discord channel worker.", { error });
@@ -27,8 +28,14 @@ class ChannelJobsWaiting extends Error {
 }
 
 export const consumeDiscordChannelJobs = handleCallback(
-  async (_message, metadata) => {
+  async (message, metadata) => {
     if (metadata.topicName !== CHANNEL_JOBS_TOPIC) return;
+
+    // Unsigned or tampered: not sent by this app (see queue-signature.ts). Dropped, not retried.
+    if (!isSignedQueueMessage(CHANNEL_JOBS_TOPIC, message)) {
+      console.warn("Dropped an unsigned Discord channel-job queue message.");
+      return;
+    }
 
     await drainDiscordChannelJobs();
     const delay = await nextDiscordChannelJobAttempt();

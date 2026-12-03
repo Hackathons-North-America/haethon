@@ -19,15 +19,22 @@ vi.mock("@/lib/discord/channel-jobs", () => ({
 }));
 
 import { startDiscordChannelJobs } from "@/lib/discord/channel-job-worker";
+import { signQueueMessage } from "@/lib/security/queue-signature";
 
-afterEach(() => vi.unstubAllEnvs());
+vi.stubEnv("CRON_SECRET", "cron-secret");
+afterEach(() => {
+  vi.unstubAllEnvs();
+  vi.stubEnv("CRON_SECRET", "cron-secret");
+});
+
+const signedWakeup = () => signQueueMessage("discord-channel-jobs", {});
 
 describe("Discord channel worker", () => {
   it("publishes a wakeup on Vercel without running the Discord job in the approval request", async () => {
     vi.stubEnv("VERCEL", "1");
     await startDiscordChannelJobs();
 
-    expect(calls.send).toHaveBeenCalledWith("discord-channel-jobs", {}, { delaySeconds: 0 });
+    expect(calls.send).toHaveBeenCalledWith("discord-channel-jobs", signedWakeup(), { delaySeconds: 0 });
     expect(calls.fallback).not.toHaveBeenCalled();
   });
 
@@ -35,11 +42,24 @@ describe("Discord channel worker", () => {
     calls.next.mockResolvedValueOnce(540).mockResolvedValueOnce(null);
     const [[handler, { retry }]] = calls.handleCallback.mock.calls;
 
-    const delivery = handler({}, { topicName: "discord-channel-jobs" });
+    const delivery = handler(signedWakeup(), { topicName: "discord-channel-jobs" });
     await expect(delivery).rejects.toThrow("waiting for their next attempt");
     expect(await delivery.catch(retry)).toEqual({ afterSeconds: 540 });
 
-    await expect(handler({}, { topicName: "discord-channel-jobs" })).resolves.toBeUndefined();
+    await expect(handler(signedWakeup(), { topicName: "discord-channel-jobs" })).resolves.toBeUndefined();
     expect(calls.drain).toHaveBeenCalledTimes(2);
+  });
+
+  it("drops a message this app did not sign without touching Discord", async () => {
+    const [[handler]] = calls.handleCallback.mock.calls;
+    calls.drain.mockClear();
+
+    await expect(handler({}, { topicName: "discord-channel-jobs" })).resolves.toBeUndefined();
+    await expect(handler({ sig: "0".repeat(64) }, { topicName: "discord-channel-jobs" })).resolves.toBeUndefined();
+    await expect(
+      handler(signQueueMessage("discord-reminders", {}), { topicName: "discord-channel-jobs" })
+    ).resolves.toBeUndefined();
+
+    expect(calls.drain).not.toHaveBeenCalled();
   });
 });

@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 
+import { publicErrorMessage } from "@/lib/api/errors";
 import { requireAdminUser } from "@/lib/auth";
 import { resolveAttendanceAnomaly } from "@/lib/hackathons/attendance-anomaly-service";
 import { attendanceAnomalyResolveSchema } from "@/lib/validations/hackathon";
@@ -23,7 +24,7 @@ export async function POST(request: Request) {
     return NextResponse.json({ data });
   } catch (error) {
     return NextResponse.json(
-      { error: error instanceof Error ? error.message : "Unable to resolve the attendance anomaly." },
+      { error: publicErrorMessage(error, "Unable to resolve the attendance anomaly.") },
       { status: 400 }
     );
   }

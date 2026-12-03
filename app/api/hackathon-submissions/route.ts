@@ -1,6 +1,8 @@
 import { desc, eq } from "drizzle-orm";
 import { after, NextResponse } from "next/server";
 
+import { readJsonBody } from "@/lib/api/request";
+import { publicErrorMessage } from "@/lib/api/errors";
 import { getCurrentIdentity, getCurrentUserContext } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { hackathonSubmissions } from "@/lib/db/schema";
@@ -41,7 +43,7 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "Unauthenticated" }, { status: 401 });
   }
 
-  const parsed = hackathonSubmissionSchema.safeParse(await request.json());
+  const parsed = hackathonSubmissionSchema.safeParse(await readJsonBody(request));
 
   if (!parsed.success) {
     return NextResponse.json({ error: parsed.error.flatten() }, { status: 400 });
@@ -71,7 +73,7 @@ export async function POST(request: Request) {
     return NextResponse.json({ data: result }, { status: result.publishedDirectly ? 201 : 202 });
   } catch (error) {
     return NextResponse.json(
-      { error: error instanceof Error ? error.message : "Unable to create submission." },
+      { error: publicErrorMessage(error, "Unable to create submission.") },
       { status: 500 }
     );
   }

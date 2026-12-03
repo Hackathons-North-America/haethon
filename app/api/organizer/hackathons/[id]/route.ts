@@ -1,5 +1,7 @@
 import { NextResponse } from "next/server";
 
+import { readJsonBody } from "@/lib/api/request";
+import { publicErrorMessage } from "@/lib/api/errors";
 import { getCurrentIdentity, isOrganizerRole } from "@/lib/auth";
 import { updatePublishedHackathon } from "@/lib/hackathons/admin-service";
 import { canManageHackathon } from "@/lib/hackathons/checkin-service";
@@ -20,7 +22,7 @@ export async function PATCH(request: Request, context: RouteContext) {
     return NextResponse.json({ error: "Forbidden" }, { status: 403 });
   }
 
-  const parsed = adminHackathonUpdateSchema.safeParse(await request.json());
+  const parsed = adminHackathonUpdateSchema.safeParse(await readJsonBody(request));
 
   if (!parsed.success) {
     return NextResponse.json({ error: parsed.error.flatten() }, { status: 400 });
@@ -43,7 +45,7 @@ export async function PATCH(request: Request, context: RouteContext) {
     return NextResponse.json({ data });
   } catch (error) {
     return NextResponse.json(
-      { error: error instanceof Error ? error.message : "Unable to update hackathon." },
+      { error: publicErrorMessage(error, "Unable to update hackathon.") },
       { status: 400 }
     );
   }

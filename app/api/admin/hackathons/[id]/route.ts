@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 
+import { publicErrorMessage } from "@/lib/api/errors";
 import { serializeAdminHackathon } from "@/components/admin/hackathon-admin-item";
 import { requireAdminUser } from "@/lib/auth";
 import { assignExistingDiscordChannel, pinHackathonChannelIntro } from "@/lib/discord/sync";
@@ -73,7 +74,7 @@ export async function PATCH(request: Request, context: RouteContext) {
     return NextResponse.json({ data: serializeAdminHackathon(data) });
   } catch (error) {
     return NextResponse.json(
-      { error: error instanceof Error ? error.message : "Unable to update hackathon." },
+      { error: publicErrorMessage(error, "Unable to update hackathon.") },
       { status: 400 }
     );
   }
@@ -94,7 +95,7 @@ export async function DELETE(_request: Request, context: RouteContext) {
     return NextResponse.json({ data: { id: deletedId } });
   } catch (error) {
     return NextResponse.json(
-      { error: error instanceof Error ? error.message : "Unable to delete hackathon." },
+      { error: publicErrorMessage(error, "Unable to delete hackathon.") },
       { status: 400 }
     );
   }
