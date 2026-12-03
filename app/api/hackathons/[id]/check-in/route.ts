@@ -62,7 +62,9 @@ export async function POST(request: Request, context: RouteContext) {
   }
 
   const rateLimit = await consumeRateLimit({
-    key: `checkin:${userContext.userId}:${id}`,
+    // The stored id, not the path: Postgres matches a UUID in any letter case,
+    // so keying on the path would give each case variant a fresh bucket.
+    key: `checkin:${userContext.userId}:${hackathon.id}`,
     limit: MAX_FAILED_ATTEMPTS,
     windowMs: ATTEMPT_WINDOW_MS,
   });

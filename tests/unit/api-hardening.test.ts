@@ -1,5 +1,5 @@
 import { DrizzleQueryError } from "drizzle-orm";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const captureException = vi.hoisted(() => vi.fn());
 vi.mock("@sentry/nextjs", () => ({ captureException }));
@@ -11,9 +11,13 @@ const { hasBearerSecret } = await import("@/lib/security/bearer-secret");
 const { isSignedQueueMessage, signQueueMessage } = await import("@/lib/security/queue-signature");
 const { escapeLikePattern } = await import("@/lib/hackathons/city-lookup");
 
+beforeEach(() => {
+  vi.spyOn(console, "error").mockImplementation(() => undefined);
+});
+
 afterEach(() => {
   vi.unstubAllEnvs();
-  vi.spyOn(console, "error").mockImplementation(() => undefined);
+  vi.restoreAllMocks();
   captureException.mockClear();
 });
 
@@ -90,6 +94,16 @@ describe("queue message signatures", () => {
     expect(isSignedQueueMessage("discord-reminders", { ...message, sig: 42 })).toBe(false);
 
     vi.stubEnv("CRON_SECRET", "another-secret");
+    expect(isSignedQueueMessage("discord-reminders", message)).toBe(false);
+  });
+
+  it("drops (never throws on) messages when CRON_SECRET is unset, and rejects a non-finite signedAt", () => {
+    vi.stubEnv("CRON_SECRET", "cron-secret");
+    const message = signQueueMessage("discord-reminders", { day: "2026-12-03", step: 4 });
+
+    expect(isSignedQueueMessage("discord-reminders", { ...message, signedAt: Number.NaN })).toBe(false);
+
+    vi.stubEnv("CRON_SECRET", "");
     expect(isSignedQueueMessage("discord-reminders", message)).toBe(false);
   });
 });

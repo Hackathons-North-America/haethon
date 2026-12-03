@@ -1,6 +1,6 @@
 import { after, NextResponse } from "next/server";
 
-import { readJsonBody } from "@/lib/api/request";
+import { isUuid, readJsonBody } from "@/lib/api/request";
 import { publicErrorMessage } from "@/lib/api/errors";
 import { getCurrentIdentity, isOrganizerRole } from "@/lib/auth";
 import { getApprovedOrganizationIdsForUser, reviewHackathonSubmission } from "@/lib/hackathons/review-service";
@@ -29,6 +29,11 @@ export async function POST(request: Request, context: RouteContext) {
   }
 
   const { id } = await context.params;
+
+  if (!isUuid(id)) {
+    return NextResponse.json({ error: "Submission not found." }, { status: 404 });
+  }
+
   const organizationIds = await getApprovedOrganizationIdsForUser(userContext.userId);
 
   try {

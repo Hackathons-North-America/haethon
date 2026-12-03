@@ -43,7 +43,7 @@ export async function GET(request: Request) {
     data[id] = state;
   }
 
-  return NextResponse.json({ signedIn: Boolean(userId), data } satisfies ViewerCardStateResponse, {
+  return NextResponse.json({ signedIn: true, data } satisfies ViewerCardStateResponse, {
     headers: { "Cache-Control": "private, no-store" },
   });
 }

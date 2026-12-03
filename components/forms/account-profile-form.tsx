@@ -388,7 +388,10 @@ export function AccountProfileForm({ values, onCancel, onSaved, devpostCard }: A
       return;
     }
 
-    setStatus({ kind: "error", message: "Couldn't save your profile. Please try again." });
+    // A plain-string error (the rate limit's 429) says what to do; show it.
+    const message = typeof body?.error === "string" ? body.error : "Couldn't save your profile. Please try again.";
+
+    setStatus({ kind: "error", message });
   }
 
   // Once the last highlighted field is fixed, the form is back to idle; the

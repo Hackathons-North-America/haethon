@@ -1,12 +1,13 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
 
-/* The queue worker routes (/api/discord/*-worker) are public URLs, and the
-   @vercel/queue SDK runs the handler on the payload in a "binary mode"
-   request's body before it checks anything with the queue service. So a
-   forged POST could run a worker (and start a reminder chain) on its own
-   payload. Every message this app sends carries an HMAC of its topic and
-   fields, and the workers drop anything that doesn't verify. The key is
-   derived from CRON_SECRET, which every deployment already has. */
+/* Defense in depth for the queue workers (/api/discord/*-worker). Vercel
+   documents queue/v2beta consumers as private (only its queue infrastructure
+   can invoke them), but the @vercel/queue SDK runs the handler on a "binary
+   mode" request's body before it checks anything with the queue service, so
+   if a worker were ever reachable, a forged POST could run it (and start a
+   reminder chain) on its own payload. Every message this app sends carries an
+   HMAC of its topic and fields, and the workers drop anything that doesn't
+   verify. The key is derived from CRON_SECRET, which every deployment has. */
 
 const SIGNATURE_FIELD = "sig";
 const SIGNED_AT_FIELD = "signedAt";
@@ -71,7 +72,13 @@ export function isSignedQueueMessage(
   const given = payload[SIGNATURE_FIELD];
   const signedAt = payload[SIGNED_AT_FIELD];
 
-  if (typeof given !== "string" || typeof signedAt !== "number") {
+  if (typeof given !== "string" || typeof signedAt !== "number" || !Number.isFinite(signedAt)) {
+    return false;
+  }
+
+  // No key, nothing can verify: drop the message rather than throw (a throw
+  // would make the queue retry it). Sending still throws, so producers fail loud.
+  if (!process.env.CRON_SECRET) {
     return false;
   }
 
