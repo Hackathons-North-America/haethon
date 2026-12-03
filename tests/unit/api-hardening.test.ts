@@ -101,7 +101,9 @@ describe("queue message signatures", () => {
     vi.stubEnv("CRON_SECRET", "cron-secret");
     const message = signQueueMessage("discord-reminders", { day: "2026-12-03", step: 4 });
 
-    expect(isSignedQueueMessage("discord-reminders", { ...message, signedAt: Number.NaN })).toBe(false);
+    // Signed with a NaN timestamp, so only the finiteness check can reject it.
+    const signedWithNaN = signQueueMessage("discord-reminders", { day: "2026-12-03", step: 4 }, Number.NaN);
+    expect(isSignedQueueMessage("discord-reminders", signedWithNaN)).toBe(false);
 
     vi.stubEnv("CRON_SECRET", "");
     expect(isSignedQueueMessage("discord-reminders", message)).toBe(false);
