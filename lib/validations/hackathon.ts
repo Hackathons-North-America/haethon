@@ -417,6 +417,12 @@ export const discordChannelDecisionSchema = z.object({
 
 /* A string pins the channel to that name (Discord-normalized server-side);
    null clears the pin and returns the channel to automatic naming. */
+/* /admin/discord duplicates notice: move a hackathon onto one of its duplicate channels. */
+export const discordDuplicateSwitchSchema = z.object({
+  hackathonId: z.string().uuid(),
+  channelSnowflake: z.string().trim().regex(/^\d{17,20}$/, "Enter a valid Discord channel ID (17 to 20 digits)."),
+});
+
 export const discordChannelNameSchema = z.object({
   name: z
     .string()

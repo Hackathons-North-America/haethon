@@ -1,7 +1,8 @@
 "use client";
 
 import { useRef, useState } from "react";
-import { Check, Copy, Pencil, Pin, PinOff, Trash2, X } from "lucide-react";
+import { useRouter } from "next/navigation";
+import { ArrowLeftRight, Check, Copy, Pencil, Pin, PinOff, Trash2, X } from "lucide-react";
 
 import type {
   AdminDiscordChannel,
@@ -11,6 +12,7 @@ import type {
 import type { DiscordChannelDuplicate } from "@/lib/discord/duplicates";
 import { reportBackgroundFailure, scheduleUndoableRequest } from "@/lib/client/background-actions";
 import { sendRequest } from "@/lib/client/request";
+import { showToast } from "@/lib/client/toast-store";
 import { useLatestSave } from "@/lib/client/use-latest-save";
 
 function patchChannel(channelId: string, name: string | null) {
@@ -196,8 +198,39 @@ function DiscordChannelCard({
   );
 }
 
-/* Report-only: the sync never deletes either channel. The admin decides which to keep. */
+/* The sync never deletes either channel. The admin picks which to keep: "Use
+   this one" moves the hackathon onto a duplicate (renamed, filed, and given a
+   fresh reminder pin), and the channel left behind is deleted on Discord. */
 function DuplicateChannelsNotice({ duplicates }: { duplicates: DiscordChannelDuplicate[] }) {
+  const router = useRouter();
+  /* The duplicate channel being switched to, while its request runs. */
+  const [switching, setSwitching] = useState<string | null>(null);
+
+  async function switchToChannel(duplicate: DiscordChannelDuplicate, channelSnowflake: string) {
+    setSwitching(channelSnowflake);
+
+    try {
+      await sendRequest("/api/admin/discord/duplicates", {
+        method: "POST",
+        json: { channelSnowflake, hackathonId: duplicate.hackathonId },
+      });
+      showToast({
+        message: `${duplicate.hackathonName} now uses that channel.`,
+        description: `#${duplicate.tracked.name} was left as it is. Delete it on Discord if you don't need it.`,
+      });
+      // The listing, names, and duplicates all change, so reload them.
+      router.refresh();
+    } catch (error) {
+      reportBackgroundFailure(error, {
+        message: `Couldn't move ${duplicate.hackathonName} to that channel.`,
+        retry: () => void switchToChannel(duplicate, channelSnowflake),
+        undoneNote: "It still uses its current channel.",
+      });
+    } finally {
+      setSwitching(null);
+    }
+  }
+
   return (
     <section className="rounded-xl border border-warning/30 bg-warning-soft p-5">
       <div className="flex items-center gap-2">
@@ -208,9 +241,9 @@ function DuplicateChannelsNotice({ duplicates }: { duplicates: DiscordChannelDup
       </div>
       <p className="mt-2 max-w-3xl text-sm leading-6 text-ink/65">
         These hackathons have a channel the sync manages and an untracked channel with a matching name, usually one
-        made by hand. Nothing is deleted automatically. To keep the hand-made one, attach its channel ID in the
-        hackathon&apos;s edit form, then delete the other on Discord. To keep the tracked one, delete the hand-made
-        channel on Discord.
+        made by hand. Nothing is deleted automatically. To keep the hand-made one, press Use this one: the sync
+        renames and files it and pins a fresh intro with the reminder reactions there. Then delete the other on
+        Discord. To keep the tracked one, delete the hand-made channel on Discord.
       </p>
       <ul className="mt-4 space-y-2">
         {duplicates.map((duplicate) => (
@@ -227,7 +260,16 @@ function DuplicateChannelsNotice({ duplicates }: { duplicates: DiscordChannelDup
                 <span key={channel.channelSnowflake}>
                   {index > 0 ? ", " : null}
                   <span className="font-mono">#{channel.name}</span>
-                  {channel.categoryName ? ` in ${channel.categoryName}` : null}
+                  {channel.categoryName ? ` in ${channel.categoryName}` : null}{" "}
+                  <button
+                    className="ml-1 inline-flex min-h-8 items-center gap-1.5 rounded-full border border-ink/20 px-3 text-xs font-semibold text-ink hover:bg-ink/5 disabled:opacity-50"
+                    disabled={switching !== null}
+                    onClick={() => void switchToChannel(duplicate, channel.channelSnowflake)}
+                    type="button"
+                  >
+                    <ArrowLeftRight aria-hidden="true" className="size-3.5" />
+                    {switching === channel.channelSnowflake ? "Switching…" : "Use this one"}
+                  </button>
                 </span>
               ))}
             </span>

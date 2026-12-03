@@ -70,11 +70,22 @@ export function categoryForHackathon(input: {
   return country === "Canada" ? "canada" : "us";
 }
 
+const yearTokenPattern = /^(?:19|20)\d{2}$/;
+
+/**
+ * The channel name the sync gives a hackathon: its start date and up to five
+ * words of its name, e.g. "jan-08-hack-canada" for "Hack Canada 2027". Year
+ * words are dropped because the start date already places the event, and one
+ * channel carries a series from edition to edition. A name that is nothing but
+ * a year keeps it, so the channel still has a name.
+ */
 export function channelNameForHackathon(input: {
   name: string;
   startsAt: Date | null;
 }) {
-  const eventName = slugify(input.name).split("-").slice(0, 5).join("-");
+  const words = slugify(input.name).split("-");
+  const withoutYears = words.filter((word) => !yearTokenPattern.test(word));
+  const eventName = (withoutYears.length ? withoutYears : words).slice(0, 5).join("-");
 
   if (!input.startsAt) {
     return eventName.slice(0, 100);
@@ -93,13 +104,15 @@ export const activeCategoryDisplayNames = {
   us: "US Hackathons",
 } as const;
 
-const channelDatePrefixPattern =new RegExp(`^(?:${monthAbbreviations.join("|")})-\\d{2}-`);
+// Generated names pad the day ("jan-08-"), but hand-made channels often don't
+// ("jan-8-"), so one- and two-digit days are both stripped.
+const channelDatePrefixPattern = new RegExp(`^(?:${monthAbbreviations.join("|")})-\\d{1,2}-`);
 
 /**
  * Key used to match a retired channel to a new edition of the same event.
  * Generated channel names carry the start date and often the year, so both are
- * stripped: "sep-13-hack-north-2026" and "hack-north-2027" reduce to
- * "hack-north". An empty key means the name was nothing but a date/year and
+ * stripped: "sep-13-hack-north-2026", "sep-3-hack-north", and "hack-north-2027"
+ * all reduce to "hack-north". An empty key means the name was nothing but a date/year and
  * must not be matched on.
  */
 export function channelReuseKey(channelName: string) {

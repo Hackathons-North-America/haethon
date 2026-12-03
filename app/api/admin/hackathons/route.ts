@@ -4,6 +4,7 @@ import { serializeAdminHackathon } from "@/components/admin/hackathon-admin-item
 import { requireAdminUser } from "@/lib/auth";
 import {
   assignExistingDiscordChannel,
+  pinHackathonChannelIntro,
   syncHackathonDiscordChannelSafely,
   validateExistingDiscordChannel,
 } from "@/lib/discord/sync";
@@ -48,8 +49,13 @@ export async function POST(request: Request) {
     });
 
     if (discordChannelId) {
-      await assignExistingDiscordChannel(hackathonId, discordChannelId);
+      const { switched } = await assignExistingDiscordChannel(hackathonId, discordChannelId);
       await syncHackathonDiscordChannelSafely(hackathonId);
+
+      // A channel the series didn't already have has no reminder pin for it yet.
+      if (switched) {
+        await pinHackathonChannelIntro(hackathonId);
+      }
       // The catalog was already invalidated when the hackathon was created,
       // before it had this channel; cards carry the channel link.
       revalidateHackathonCaches();
