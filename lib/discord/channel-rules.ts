@@ -72,12 +72,30 @@ export function categoryForHackathon(input: {
 
 const yearTokenPattern = /^(?:19|20)\d{2}$/;
 
+// An edition number at the end of a name: "9", "13th", or a Roman numeral up
+// to XXXIX ("X", "ix"). Kept small so real words that happen to be valid
+// numerals ("mix", "civ") are left alone.
+const iterationTokenPattern = /^(?:\d+(?:st|nd|rd|th)?|(?=[ivx])x{0,3}(?:ix|iv|v?i{0,3}))$/i;
+
+/* Drops trailing edition words ("uottahack-9" -> "uottahack"), always keeping
+   the first word so a name never empties out. */
+function dropTrailingIterations(words: string[]) {
+  const kept = [...words];
+
+  while (kept.length > 1 && iterationTokenPattern.test(kept[kept.length - 1])) {
+    kept.pop();
+  }
+
+  return kept;
+}
+
 /**
  * The channel name the sync gives a hackathon: its start date and up to five
- * words of its name, e.g. "jan-08-hack-canada" for "Hack Canada 2027". Year
- * words are dropped because the start date already places the event, and one
+ * words of its name, e.g. "jan-08-hack-canada" for "Hack Canada 2027" and
+ * "jan-15-uottahack" for "uOttaHack 9". Year words and a trailing edition
+ * number are dropped because the start date already places the event, and one
  * channel carries a series from edition to edition. A name that is nothing but
- * a year keeps it, so the channel still has a name.
+ * a year or number keeps it, so the channel still has a name.
  */
 export function channelNameForHackathon(input: {
   name: string;
@@ -85,7 +103,9 @@ export function channelNameForHackathon(input: {
 }) {
   const words = slugify(input.name).split("-");
   const withoutYears = words.filter((word) => !yearTokenPattern.test(word));
-  const eventName = (withoutYears.length ? withoutYears : words).slice(0, 5).join("-");
+  const eventName = dropTrailingIterations(withoutYears.length ? withoutYears : words)
+    .slice(0, 5)
+    .join("-");
 
   if (!input.startsAt) {
     return eventName.slice(0, 100);
@@ -110,17 +130,19 @@ const channelDatePrefixPattern = new RegExp(`^(?:${monthAbbreviations.join("|")}
 
 /**
  * Key used to match a retired channel to a new edition of the same event.
- * Generated channel names carry the start date and often the year, so both are
- * stripped: "sep-13-hack-north-2026", "sep-3-hack-north", and "hack-north-2027"
- * all reduce to "hack-north". An empty key means the name was nothing but a date/year and
- * must not be matched on.
+ * Channel names carry the start date and often the year or edition number, so
+ * all three are stripped: "sep-13-hack-north-2026", "sep-3-hack-north",
+ * "hack-north-2027", and "hack-north-12" all reduce to "hack-north". An empty
+ * key means the name was nothing but a date/year and must not be matched on.
  */
 export function channelReuseKey(channelName: string) {
-  return channelName
+  const words = channelName
     .replace(channelDatePrefixPattern, "")
     .replace(/(?:19|20)\d{2}/g, "")
-    .replace(/-+/g, "-")
-    .replace(/^-+|-+$/g, "");
+    .split("-")
+    .filter(Boolean);
+
+  return dropTrailingIterations(words).join("-");
 }
 
 /**
@@ -135,7 +157,7 @@ export function channelMatchKey(channelName: string) {
     .replace(/[^\p{L}\p{N}]/gu, "");
 }
 
-/* The match key a hackathon's channel would have, whatever its date or edition. */
+/* The match key a hackathon's channel would have, whatever its date, year, or edition number. */
 export function hackathonChannelMatchKey(hackathonName: string) {
   return channelMatchKey(channelNameForHackathon({ name: hackathonName, startsAt: null }));
 }

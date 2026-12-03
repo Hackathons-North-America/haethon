@@ -29,9 +29,29 @@ describe("Discord channel rules", () => {
         startsAt: new Date("2027-01-08T00:00:00.000Z"),
       })
     ).toBe("jan-08-hack-canada");
-    expect(channelNameForHackathon({ name: "2027 Hack the Valley X", startsAt: null })).toBe("hack-the-valley-x");
+    expect(channelNameForHackathon({ name: "2027 Hack the Valley", startsAt: null })).toBe("hack-the-valley");
     // A number that only looks like a year inside a word stays.
     expect(channelNameForHackathon({ name: "Hack2027", startsAt: null })).toBe("hack2027");
+  });
+
+  it("drops a trailing edition number, ordinal, or Roman numeral", () => {
+    expect(
+      channelNameForHackathon({
+        name: "uOttaHack 9",
+        startsAt: new Date("2027-01-15T00:00:00.000Z"),
+      })
+    ).toBe("jan-15-uottahack");
+    expect(channelNameForHackathon({ name: "UofTHacks 13 2027", startsAt: null })).toBe("uofthacks");
+    expect(channelNameForHackathon({ name: "Hack the Valley X", startsAt: null })).toBe("hack-the-valley");
+    expect(channelNameForHackathon({ name: "McHacks XII", startsAt: null })).toBe("mchacks");
+    expect(channelNameForHackathon({ name: "HackWestern 12th", startsAt: null })).toBe("hackwestern");
+  });
+
+  it("keeps numbers that are not at the end, inside a word, or the whole name", () => {
+    expect(channelNameForHackathon({ name: "Hack 4 Humanity", startsAt: null })).toBe("hack-4-humanity");
+    expect(channelNameForHackathon({ name: "Web3 Hacks", startsAt: null })).toBe("web3-hacks");
+    expect(channelNameForHackathon({ name: "Hack the Mix", startsAt: null })).toBe("hack-the-mix");
+    expect(channelNameForHackathon({ name: "404", startsAt: null })).toBe("404");
   });
 
   it("counts the five-word limit after years are dropped", () => {
@@ -140,6 +160,12 @@ describe("Discord channel reuse key", () => {
     expect(channelReuseKey("sep-13-2026")).toBe("");
     expect(channelReuseKey("sep-3-2026")).toBe("");
   });
+
+  it("strips a trailing edition number from channel names", () => {
+    expect(channelReuseKey("jan-15-uottahack-9")).toBe("uottahack");
+    expect(channelReuseKey("jan-15-uottahack")).toBe("uottahack");
+    expect(channelReuseKey("hack-the-valley-x-2027")).toBe("hack-the-valley");
+  });
 });
 
 describe("Discord channel match key", () => {
@@ -159,6 +185,16 @@ describe("Discord channel match key", () => {
     expect(key).toBe("hackcanada");
     expect(channelMatchKey("jan-8-hack-canada")).toBe(key);
     expect(channelMatchKey("Jan-8-Hack-Canada")).toBe(key);
+  });
+
+  it("matches a hand-made channel to an event with an edition number", () => {
+    const key = hackathonChannelMatchKey("uOttaHack 9");
+
+    expect(key).toBe("uottahack");
+    expect(channelMatchKey("jan-15-uottahack")).toBe(key);
+    expect(channelMatchKey("jan-15-uottahack-9")).toBe(key);
+    expect(channelMatchKey("uOttaHack-8")).toBe(key);
+    expect(hackathonChannelMatchKey("uOttaHack")).toBe(key);
   });
 
   it("ignores case, emoji, punctuation, and accents", () => {
