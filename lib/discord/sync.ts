@@ -640,8 +640,8 @@ async function removeIneligibleChannel(
 
 /**
  * Looks for an existing channel the event can use instead of getting a
- * duplicate. Names are matched with the date, year, and punctuation ignored
- * (see `channelMatchKey`), in two places:
+ * duplicate. Names are matched with the date, year, edition number, and
+ * punctuation ignored (see `channelMatchKey`), in two places:
  *
  * 1. Tracked rows parked in the "deleted" holding category (their hackathon was
  *    removed, so they lost their hackathon link — and, before series links were
