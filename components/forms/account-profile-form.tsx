@@ -337,7 +337,16 @@ export function AccountProfileForm({ values, onCancel, onSaved, devpostCard }: A
     setFieldErrors({});
     setStatus({ kind: "saving" });
 
-    const payload = { ...textPayload, ...socialPayload, skills: sanitizeSkills(skillsDraft) };
+    // A name is sent only when it changed: saving it is a call to Clerk's
+    // Backend API, whose quota the whole app shares.
+    const { firstName, lastName, ...otherText } = textPayload;
+    const payload = {
+      ...otherText,
+      ...(firstName !== (values.firstName ?? "") ? { firstName } : {}),
+      ...(lastName !== (values.lastName ?? "") ? { lastName } : {}),
+      ...socialPayload,
+      skills: sanitizeSkills(skillsDraft),
+    };
 
     const response = await fetch("/api/account/profile", {
       method: "PATCH",

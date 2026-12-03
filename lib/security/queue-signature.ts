@@ -20,6 +20,7 @@ const MAX_MESSAGE_AGE_MS = 2 * 24 * 60 * 60 * 1000;
 const MAX_CLOCK_SKEW_MS = 5 * 60 * 1000;
 
 type QueuePayload = Record<string, string | number | boolean>;
+type SignedQueuePayload<T extends QueuePayload> = Omit<T, "signedAt" | "sig"> & { signedAt: number; sig: string };
 
 function signingKey() {
   const secret = process.env.CRON_SECRET;
@@ -50,10 +51,10 @@ export function signQueueMessage<T extends QueuePayload>(
   topic: string,
   payload: T,
   now = Date.now()
-): T & { signedAt: number; sig: string } {
+): SignedQueuePayload<T> {
   const signed = { ...payload, [SIGNED_AT_FIELD]: now };
 
-  return { ...signed, [SIGNATURE_FIELD]: signature(topic, signed) } as T & { signedAt: number; sig: string };
+  return { ...signed, [SIGNATURE_FIELD]: signature(topic, signed) } as SignedQueuePayload<T>;
 }
 
 /** Whether a received message was signed by this app for this topic, recently enough to act on. */

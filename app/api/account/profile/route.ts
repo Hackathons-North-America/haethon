@@ -45,16 +45,12 @@ export async function PATCH(request: Request) {
     );
   }
 
-  const { firstName: submittedFirstName, lastName: submittedLastName, ...profileData } = parsed.data;
-  const { firstName, lastName } = await changedNameFields(context.userId, {
-    firstName: submittedFirstName,
-    lastName: submittedLastName,
-  });
+  const { firstName, lastName, ...profileData } = parsed.data;
 
   // The name lives on the users table and is mirrored from Clerk on every
   // sync, so Clerk has to be updated first or the change would be reverted
-  // on the next account page load. The profile form sends the name with
-  // every save, so an unchanged name is dropped here and never reaches Clerk.
+  // on the next account page load. The profile form only sends a name that
+  // changed, so routine saves never reach Clerk.
   if (firstName !== undefined || lastName !== undefined) {
     const client = await clerkClient();
 
@@ -95,24 +91,4 @@ export async function PATCH(request: Request) {
   revalidatePublicProfiles([context.userId]);
 
   return NextResponse.json({ data: profile });
-}
-
-type NameFields = { firstName?: string | null; lastName?: string | null };
-
-/** The submitted name fields that differ from the stored name (undefined = leave alone). */
-async function changedNameFields(userId: string, submitted: NameFields): Promise<NameFields> {
-  if (submitted.firstName === undefined && submitted.lastName === undefined) {
-    return {};
-  }
-
-  const [current] = await db
-    .select({ firstName: users.firstName, lastName: users.lastName })
-    .from(users)
-    .where(eq(users.id, userId))
-    .limit(1);
-
-  return {
-    firstName: submitted.firstName !== undefined && submitted.firstName !== current?.firstName ? submitted.firstName : undefined,
-    lastName: submitted.lastName !== undefined && submitted.lastName !== current?.lastName ? submitted.lastName : undefined,
-  };
 }
