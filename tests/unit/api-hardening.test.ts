@@ -74,7 +74,7 @@ describe("queue message signatures", () => {
     const message = signQueueMessage("discord-reminders", { day: "2026-12-03", step: 4 });
 
     expect(isSignedQueueMessage("discord-reminders", message)).toBe(true);
-    expect(isSignedQueueMessage("discord-reminders", { step: 4, day: "2026-12-03", sig: message.sig })).toBe(true);
+    expect(isSignedQueueMessage("discord-reminders", { sig: message.sig, step: 4, signedAt: message.signedAt, day: "2026-12-03" })).toBe(true);
   });
 
   it("rejects unsigned, tampered, other-topic and other-secret messages", () => {
@@ -91,6 +91,20 @@ describe("queue message signatures", () => {
 
     vi.stubEnv("CRON_SECRET", "another-secret");
     expect(isSignedQueueMessage("discord-reminders", message)).toBe(false);
+  });
+});
+
+describe("queue message age", () => {
+  it("refuses a validly signed message once it is older than two days, or from the future", () => {
+    vi.stubEnv("CRON_SECRET", "cron-secret");
+    const sentAt = Date.parse("2026-12-03T12:00:00Z");
+    const message = signQueueMessage("discord-channel-jobs", {}, sentAt);
+    const hour = 60 * 60 * 1000;
+
+    expect(isSignedQueueMessage("discord-channel-jobs", message, sentAt + 30 * hour)).toBe(true);
+    expect(isSignedQueueMessage("discord-channel-jobs", message, sentAt + 49 * hour)).toBe(false);
+    expect(isSignedQueueMessage("discord-channel-jobs", message, sentAt - hour)).toBe(false);
+    expect(isSignedQueueMessage("discord-channel-jobs", { ...message, signedAt: sentAt + 49 * hour }, sentAt + 49 * hour)).toBe(false);
   });
 });
 

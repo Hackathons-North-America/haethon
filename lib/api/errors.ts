@@ -10,7 +10,9 @@ import { DrizzleQueryError } from "drizzle-orm";
 
 function isDatabaseError(error: unknown): boolean {
   for (let current = error, depth = 0; current && depth < 5; depth += 1) {
-    if (current instanceof DrizzleQueryError) {
+    // The message check is a backstop in case a second copy of drizzle is
+    // ever loaded and instanceof misses.
+    if (current instanceof DrizzleQueryError || (current instanceof Error && current.message.startsWith("Failed query:"))) {
       return true;
     }
 

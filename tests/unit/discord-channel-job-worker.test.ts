@@ -19,7 +19,7 @@ vi.mock("@/lib/discord/channel-jobs", () => ({
 }));
 
 import { startDiscordChannelJobs } from "@/lib/discord/channel-job-worker";
-import { signQueueMessage } from "@/lib/security/queue-signature";
+import { isSignedQueueMessage, signQueueMessage } from "@/lib/security/queue-signature";
 
 vi.stubEnv("CRON_SECRET", "cron-secret");
 afterEach(() => {
@@ -34,7 +34,8 @@ describe("Discord channel worker", () => {
     vi.stubEnv("VERCEL", "1");
     await startDiscordChannelJobs();
 
-    expect(calls.send).toHaveBeenCalledWith("discord-channel-jobs", signedWakeup(), { delaySeconds: 0 });
+    expect(calls.send).toHaveBeenCalledWith("discord-channel-jobs", expect.anything(), { delaySeconds: 0 });
+    expect(isSignedQueueMessage("discord-channel-jobs", calls.send.mock.calls[0][1])).toBe(true);
     expect(calls.fallback).not.toHaveBeenCalled();
   });
 
