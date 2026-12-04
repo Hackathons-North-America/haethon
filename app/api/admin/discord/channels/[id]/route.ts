@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 
+import { publicErrorMessage } from "@/lib/api/errors";
 import { requireAdminUser } from "@/lib/auth";
 import {
   clearDiscordChannelNameOverride,
@@ -43,7 +44,7 @@ export async function PATCH(request: Request, context: RouteContext) {
     return NextResponse.json({ data });
   } catch (error) {
     return NextResponse.json(
-      { error: error instanceof Error ? error.message : "Unable to update the Discord channel." },
+      { error: publicErrorMessage(error, "Unable to update the Discord channel.") },
       { status: 400 }
     );
   }
@@ -72,7 +73,7 @@ export async function DELETE(_request: Request, context: RouteContext) {
     return NextResponse.json({ data });
   } catch (error) {
     return NextResponse.json(
-      { error: error instanceof Error ? error.message : "Unable to delete the Discord channel." },
+      { error: publicErrorMessage(error, "Unable to delete the Discord channel.") },
       { status: 400 }
     );
   }

@@ -203,6 +203,10 @@ export function AccountProfileForm({ values, onCancel, onSaved, devpostCard }: A
   const [skillsDraft, setSkillsDraft] = useState<string[]>(() => sanitizeSkills(values.skills ?? []));
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const [bioLength, setBioLength] = useState(() => (values.bio ?? "").length);
+  // The names as the form opened with them. `values` can refresh mid-edit (a
+  // Devpost save does that); the name inputs and the submit-time "did it
+  // change" check both read this snapshot, so they never disagree.
+  const [mountedNames] = useState(() => ({ firstName: values.firstName ?? "", lastName: values.lastName ?? "" }));
   const headingRef = useRef<HTMLHeadingElement>(null);
   const formRef = useRef<HTMLFormElement>(null);
   const saving = status.kind === "saving";
@@ -337,7 +341,16 @@ export function AccountProfileForm({ values, onCancel, onSaved, devpostCard }: A
     setFieldErrors({});
     setStatus({ kind: "saving" });
 
-    const payload = { ...textPayload, ...socialPayload, skills: sanitizeSkills(skillsDraft) };
+    // A name is sent only when it changed: saving it is a call to Clerk's
+    // Backend API, whose quota the whole app shares.
+    const { firstName, lastName, ...otherText } = textPayload;
+    const payload = {
+      ...otherText,
+      ...(firstName !== mountedNames.firstName ? { firstName } : {}),
+      ...(lastName !== mountedNames.lastName ? { lastName } : {}),
+      ...socialPayload,
+      skills: sanitizeSkills(skillsDraft),
+    };
 
     const response = await fetch("/api/account/profile", {
       method: "PATCH",
@@ -375,7 +388,13 @@ export function AccountProfileForm({ values, onCancel, onSaved, devpostCard }: A
       return;
     }
 
-    setStatus({ kind: "error", message: "Couldn't save your profile. Please try again." });
+    // The rate limit's 429 says when to try again; show it.
+    const message =
+      response.status === 429 && typeof body?.error === "string"
+        ? body.error
+        : "Couldn't save your profile. Please try again.";
+
+    setStatus({ kind: "error", message });
   }
 
   // Once the last highlighted field is fixed, the form is back to idle; the
@@ -405,7 +424,7 @@ export function AccountProfileForm({ values, onCancel, onSaved, devpostCard }: A
             {...aria}
             autoComplete={options.autoComplete}
             className={inputClassName(Boolean(fieldErrors[name]))}
-            defaultValue={values[name] ?? ""}
+            defaultValue={name === "firstName" || name === "lastName" ? mountedNames[name] : (values[name] ?? "")}
             maxLength={options.maxLength}
             name={name}
             onChange={() => clearFieldError(name)}

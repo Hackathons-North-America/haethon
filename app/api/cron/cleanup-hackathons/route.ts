@@ -7,6 +7,7 @@ import { revalidateHackathonCaches } from "@/lib/hackathons/catalog";
 import { backfillCoverThumbnails } from "@/lib/hackathons/cover-thumbnails-backfill";
 import { clearExpiredCovers, type CoverCleanupResult } from "@/lib/hackathons/cover-retention";
 import { cleanupExpiredRateLimits } from "@/lib/security/rate-limit";
+import { hasBearerSecret } from "@/lib/security/bearer-secret";
 
 export const maxDuration = 60;
 
@@ -59,7 +60,7 @@ async function clearExpiredCoversSafely(deadline: number): Promise<CoverCleanupR
  * that imports did not finish.
  */
 export async function GET(request: Request) {
-  if (request.headers.get("authorization") !== `Bearer ${env.CRON_SECRET}`) {
+  if (!hasBearerSecret(request.headers.get("authorization"), env.CRON_SECRET)) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 

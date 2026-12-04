@@ -1,5 +1,6 @@
 import { after, NextResponse } from "next/server";
 
+import { publicErrorMessage } from "@/lib/api/errors";
 import { requireAdminUserId } from "@/lib/auth";
 import { importReviewItems } from "@/lib/discord/review-items";
 import { enqueueAndDrainSafely } from "@/lib/discord/review-queue";
@@ -64,7 +65,7 @@ export async function POST(request: Request) {
     return NextResponse.json({ data: result }, { status: 201 });
   } catch (error) {
     return NextResponse.json(
-      { error: error instanceof Error ? error.message : "Unable to import hackathons." },
+      { error: publicErrorMessage(error, "Unable to import hackathons.") },
       { status: 400 }
     );
   }

@@ -1,5 +1,6 @@
 import { after, NextResponse } from "next/server";
 
+import { publicErrorMessage } from "@/lib/api/errors";
 import { requireAdminUser } from "@/lib/auth";
 import { reviewHackathonSubmission } from "@/lib/hackathons/review-service";
 import { drainDiscordReviewQueueSafely } from "@/lib/discord/review-queue";
@@ -37,7 +38,7 @@ export async function POST(request: Request, context: RouteContext) {
     return NextResponse.json({ data: result });
   } catch (error) {
     return NextResponse.json(
-      { error: error instanceof Error ? error.message : "Unable to review submission." },
+      { error: publicErrorMessage(error, "Unable to review submission.") },
       { status: 400 }
     );
   }

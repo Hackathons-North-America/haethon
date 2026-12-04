@@ -1,5 +1,6 @@
 import { and, desc, eq, gt, inArray, isNull, or } from "drizzle-orm";
 
+import { isUuid } from "@/lib/api/request";
 import { db } from "@/lib/db";
 import {
   hackathonCheckinCodes,
@@ -37,6 +38,11 @@ const SOURCE_RANK: Record<AttendanceSource, number> = {
  * approved organizer claim for the hackathon itself.
  */
 export async function canManageHackathon(input: { userId: string; role: string; hackathonId: string }) {
+  // A malformed path id would fail in Postgres as a 500; nobody manages it.
+  if (!isUuid(input.hackathonId)) {
+    return false;
+  }
+
   if (input.role === "admin") {
     return true;
   }

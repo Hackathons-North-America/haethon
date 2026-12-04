@@ -1,11 +1,13 @@
 import { and, eq } from "drizzle-orm";
 import { NextResponse } from "next/server";
 
+import { isUuid, readJsonBody } from "@/lib/api/request";
 import { getCurrentIdentity } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { hackathonDates, hackathons, userHackathons } from "@/lib/db/schema";
 import { evaluateCheckinWindow, normalizeCheckinCode } from "@/lib/hackathons/checkin";
 import { getActiveCheckinCode, writeOrganizerVerifiedAttendanceDays } from "@/lib/hackathons/checkin-service";
+import { hasPublicDetailPage } from "@/lib/hackathons/public-visibility";
 import { revalidatePublicProfiles } from "@/lib/profile/public-profile-cache";
 import { consumeRateLimit } from "@/lib/security/rate-limit";
 import { hackathonCheckinRedeemSchema } from "@/lib/validations/hackathon";
@@ -24,13 +26,17 @@ export async function POST(request: Request, context: RouteContext) {
     return NextResponse.json({ error: "Unauthenticated" }, { status: 401 });
   }
 
-  const parsed = hackathonCheckinRedeemSchema.safeParse(await request.json());
+  const parsed = hackathonCheckinRedeemSchema.safeParse(await readJsonBody(request));
 
   if (!parsed.success) {
     return NextResponse.json({ error: parsed.error.flatten() }, { status: 400 });
   }
 
   const { id } = await context.params;
+
+  if (!isUuid(id)) {
+    return NextResponse.json({ error: "Hackathon not found." }, { status: 404 });
+  }
 
   const [hackathon] = await db
     .select({
@@ -40,7 +46,8 @@ export async function POST(request: Request, context: RouteContext) {
     })
     .from(hackathons)
     .leftJoin(hackathonDates, eq(hackathonDates.hackathonId, hackathons.id))
-    .where(eq(hackathons.id, id))
+    // Attendance shows on the public profile, so only events with a public page.
+    .where(and(eq(hackathons.id, id), hasPublicDetailPage()))
     .limit(1);
 
   if (!hackathon) {
@@ -55,7 +62,9 @@ export async function POST(request: Request, context: RouteContext) {
   }
 
   const rateLimit = await consumeRateLimit({
-    key: `checkin:${userContext.userId}:${id}`,
+    // The stored id, not the path: Postgres matches a UUID in any letter case,
+    // so keying on the path would give each case variant a fresh bucket.
+    key: `checkin:${userContext.userId}:${hackathon.id}`,
     limit: MAX_FAILED_ATTEMPTS,
     windowMs: ATTEMPT_WINDOW_MS,
   });

@@ -1,5 +1,7 @@
 import { NextResponse } from "next/server";
 
+import { readJsonBody } from "@/lib/api/request";
+import { publicErrorMessage } from "@/lib/api/errors";
 import { getCurrentIdentity, isOrganizerRole } from "@/lib/auth";
 import { canManageHackathon, upgradeAttendanceDaysToOrganizerVerified } from "@/lib/hackathons/checkin-service";
 import { revalidatePublicProfiles } from "@/lib/profile/public-profile-cache";
@@ -20,7 +22,7 @@ export async function POST(request: Request, context: RouteContext) {
     return NextResponse.json({ error: "Forbidden" }, { status: 403 });
   }
 
-  const parsed = attendeeVerifySchema.safeParse(await request.json());
+  const parsed = attendeeVerifySchema.safeParse(await readJsonBody(request));
 
   if (!parsed.success) {
     return NextResponse.json({ error: parsed.error.flatten() }, { status: 400 });
@@ -49,7 +51,7 @@ export async function POST(request: Request, context: RouteContext) {
     });
   } catch (error) {
     return NextResponse.json(
-      { error: error instanceof Error ? error.message : "Could not verify attendees." },
+      { error: publicErrorMessage(error, "Could not verify attendees.") },
       { status: 500 }
     );
   }
