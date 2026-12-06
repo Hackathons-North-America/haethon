@@ -910,7 +910,13 @@ function CoverCard({
         }`}
       >
         {hackathon.image ? (
-          <CardCoverImage hackathon={hackathon} />
+          /* Keyed by the image so a new cover gets a new <img>. Swapping
+             `src` on the same element leaves the old picture up until the
+             new file downloads (seconds for a large organizer PNG), which
+             showed the previous card's cover on the next import card. A new
+             element starts empty instead, and its thumbnail-failed fallback
+             (useOriginal) starts over too. */
+          <CardCoverImage hackathon={hackathon} key={hackathon.image} />
         ) : coverWash ? (
           /* No image: a brown-to-color gradient and its grain fill the
              cover, with the full name set as a title in the top-left corner,
