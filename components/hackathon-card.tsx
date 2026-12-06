@@ -250,45 +250,56 @@ const cardStatusStackClassName = "flex flex-col items-start gap-1";
 const cardStatusClassName =
   `inline-flex h-6 w-max items-center gap-1 px-2.5 leading-4 ${coverChipClassName} ${cardLabelClassName}`;
 
-/* The Interested / Applied / Attending chips in the cover's bottom-left
-   corner. The chosen stage always shows; the others appear on hover (see
-   revealClassName), and in previews every chip shows so the landing demo and
-   admin screens show the whole card. Selecting a stage tracks the hackathon;
-   selecting it again removes it. */
-function CardStatusStack({
-  hackathonId,
-  hackathonName,
-  initialStatus,
-  preview = false,
-}: {
-  hackathonId: string;
-  hackathonName: string;
-  initialStatus?: string | null;
-  preview?: boolean;
-}) {
-  // Clicks show instantly and save in the background; clicking the active
-  // stage again untracks. Failures roll back with a toast (see useTrackStatus).
-  const { status, select } = useTrackStatus(hackathonId, initialStatus, { hackathonName });
+const statusLabels: Record<string, string> = {
+  interested: "Interested",
+  applied: "Applied",
+  attending: "Attending",
+  attended: "Attended",
+  won: "Won",
+};
 
-  const isPastPipeline = status === "attended" || status === "won";
+/* The viewer's status for this hackathon, in the cover's top-left corner. It
+   shows only when they have one, and follows their clicks on the stage stack
+   right away. */
+function CardStatusChip({ status }: { status: string | null }) {
+  const label = status ? statusLabels[status] : null;
 
-  function selectStage(nextStatus: TrackableStatus) {
-    if (isPastPipeline) {
-      return;
-    }
-
-    select(status === nextStatus ? null : nextStatus);
+  if (!label) {
+    return null;
   }
 
-  if (isPastPipeline) {
-    return (
-      <div className={cardStatusStackClassName}>
-        <span className={`${cardStatusClassName} text-pine`}>
-          <Check aria-hidden="true" className="size-3 shrink-0" strokeWidth={3} />
-          {status === "won" ? "Won" : "Attended"}
-        </span>
-      </div>
-    );
+  return (
+    <div className="pointer-events-none absolute left-3 top-3 z-20 @[26rem]:left-4 @[26rem]:top-4">
+      <span
+        className={`inline-flex h-6 items-center gap-1.5 rounded-[5px] bg-black/30 px-2 text-white backdrop-blur-[2px] ${cardLabelClassName}`}
+      >
+        <span aria-hidden="true" className="size-1.5 rounded-full bg-current" />
+        {label}
+      </span>
+    </div>
+  );
+}
+
+/* The Interested / Applied / Attending chips in the cover's bottom-left
+   corner. All three appear on hover (see revealClassName), the chosen one
+   filled in; at rest the status chip up top says which is chosen. In previews
+   every chip shows so the landing demo and admin screens show the whole card.
+   Selecting a stage tracks the hackathon; selecting it again removes it.
+   Attended and Won come from check-in, not these chips, so a card with one of
+   them shows only the status chip. */
+function CardStatusStack({
+  hackathonName,
+  preview = false,
+  select,
+  status,
+}: {
+  hackathonName: string;
+  preview?: boolean;
+  select: (next: TrackableStatus | null) => void;
+  status: string | null;
+}) {
+  if (status === "attended" || status === "won") {
+    return null;
   }
 
   if (preview) {
@@ -314,10 +325,10 @@ function CardStatusStack({
             data-card-action="track_stage"
             data-card-value={stage.value}
             className={`${cardStatusClassName} relative z-20 transition-[color,opacity] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-pine ${
-              active ? "bg-ink! text-paper ring-ink" : `text-ink/65 hover:text-ink ${revealClassName}`
-            }`}
+              active ? "bg-ink! text-paper ring-ink" : "text-ink/65 hover:text-ink"
+            } ${revealClassName}`}
             key={stage.value}
-            onClick={() => selectStage(stage.value)}
+            onClick={() => select(active ? null : stage.value)}
             title={
               active
                 ? `Remove ${hackathonName} from your dashboard`
@@ -838,6 +849,36 @@ export function HackathonCard({
     );
   }
 
+  return (
+    <CoverCard
+      analytics={analytics}
+      compact={compact}
+      cornerAction={cornerAction}
+      hackathon={hackathon}
+      preview={preview}
+    />
+  );
+}
+
+function CoverCard({
+  analytics,
+  compact,
+  cornerAction,
+  hackathon,
+  preview,
+}: {
+  analytics?: HackathonCardAnalytics;
+  compact: boolean;
+  cornerAction?: ReactNode;
+  hackathon: HackathonCardData;
+  preview: boolean;
+}) {
+  /* One status drives both the top-left chip and the stage stack. Clicks show
+     instantly and save in the background; failures roll back with a toast
+     (see useTrackStatus). */
+  const { status, select } = useTrackStatus(hackathon.id, hackathon.trackedStatus, {
+    hackathonName: hackathon.name,
+  });
   const date = cardDateParts(hackathon);
   const countryDisplay = hackathon.country ? getCountryDisplay(hackathon.country) : null;
   const locationLine = [countryDisplay?.label, hackathon.location].filter(Boolean).join(", ");
@@ -880,7 +921,7 @@ export function HackathonCard({
         ) : coverWash ? (
           /* No image: a brown-to-color gradient and its grain fill the
              cover, with the full name set as a title in the top-left corner,
-             under the source chip when there is one. The name is aria-hidden
+             under the status chip when there is one. The name is aria-hidden
              because the card's h2 already says it. */
           <span
             aria-hidden="true"
@@ -897,7 +938,7 @@ export function HackathonCard({
             />
             <span
               className={`absolute left-4 max-w-[80%] text-left text-[1.6rem] font-semibold leading-[1.05] tracking-[-0.045em] text-[#f3ece1] @[26rem]:left-5 @[26rem]:text-[2rem] ${
-                hackathon.source || hackathon.isPast ? "top-13 @[26rem]:top-14" : "top-4 @[26rem]:top-5"
+                status && statusLabels[status] ? "top-13 @[26rem]:top-14" : "top-4 @[26rem]:top-5"
               } ${compact ? "line-clamp-2" : "line-clamp-3"}`}
             >
               {hackathon.name}
@@ -905,31 +946,10 @@ export function HackathonCard({
           </span>
         ) : null}
 
-        {/* Where the listing came from, and whether it already happened.
-            Always shown, like the reference's "● NEW" tag. */}
-        {hackathon.source || hackathon.isPast ? (
-          <div className="pointer-events-none absolute left-3 top-3 z-20 flex flex-wrap gap-1.5 @[26rem]:left-4 @[26rem]:top-4">
-            {hackathon.source ? (
-              <span className={`inline-flex h-6 items-center gap-1.5 rounded-[5px] border border-white/85 bg-black/30 px-2 text-white backdrop-blur-[2px] ${cardLabelClassName}`}>
-                <span aria-hidden="true" className="size-1.5 rounded-full bg-current" />
-                {hackathon.source.label}
-              </span>
-            ) : null}
-            {hackathon.isPast ? (
-              <span className={`inline-flex h-6 items-center rounded-[5px] border border-white/85 bg-black/30 px-2 text-white backdrop-blur-[2px] ${cardLabelClassName}`}>
-                Past edition
-              </span>
-            ) : null}
-          </div>
-        ) : null}
+        <CardStatusChip status={status} />
 
         <div className="absolute bottom-3 left-3 z-20 @[26rem]:bottom-4 @[26rem]:left-4">
-          <CardStatusStack
-            hackathonId={hackathon.id}
-            hackathonName={hackathon.name}
-            initialStatus={hackathon.trackedStatus}
-            preview={preview}
-          />
+          <CardStatusStack hackathonName={hackathon.name} preview={preview} select={select} status={status} />
         </div>
 
         {hasCornerControls ? (
