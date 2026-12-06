@@ -53,12 +53,13 @@ test("loads the hackathons browse page", async ({ page }) => {
   await page.getByRole("button", { name: "Clear hackathon search" }).click();
   await expect(page).toHaveURL(/\/hackathons$/);
 
-  const firstHackathonName = await page.locator("article h2").first().textContent();
+  // Cards can shorten a long name on screen; the heading's label keeps it whole.
+  const firstHackathonName = await page.locator("article h2").first().getAttribute("aria-label");
   expect(firstHackathonName).toBeTruthy();
   await page.getByLabel("Name").fill(firstHackathonName!);
   await expect(page).toHaveURL(/\/hackathons\?q=/);
 
-  await expect(page.locator("article h2").first()).toHaveText(firstHackathonName!);
+  await expect(page.locator("article h2").first()).toHaveAttribute("aria-label", firstHackathonName!);
   expect(catalogRequests).toEqual([]);
 });
 
@@ -86,11 +87,12 @@ test("filters the loaded catalog automatically without search requests", async (
   expect(catalogRequests).toEqual([]);
 
   await page.getByRole("button", { name: "Clear hackathon search" }).click();
-  const firstHackathonName = await page.locator("article h2").first().textContent();
+  // Cards can shorten a long name on screen; the heading's label keeps it whole.
+  const firstHackathonName = await page.locator("article h2").first().getAttribute("aria-label");
   expect(firstHackathonName).toBeTruthy();
 
   await page.getByLabel("Name").fill(firstHackathonName!);
   await expect(page).toHaveURL(/\?q=/);
-  await expect(page.locator("article h2").first()).toHaveText(firstHackathonName!);
+  await expect(page.locator("article h2").first()).toHaveAttribute("aria-label", firstHackathonName!);
   expect(catalogRequests).toEqual([]);
 });
