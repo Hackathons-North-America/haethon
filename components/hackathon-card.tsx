@@ -1,8 +1,8 @@
 "use client";
 
-import { useState, type CSSProperties, type MouseEvent, type PointerEvent, type ReactNode } from "react";
+import { useEffect, useRef, useState, type CSSProperties, type MouseEvent, type ReactNode } from "react";
 import Image from "next/image";
-import { ArrowUpRight, Check } from "lucide-react";
+import { ArrowUpRight, Check, Eye } from "lucide-react";
 
 import { DiscordGlyph } from "@/components/discord-glyph";
 import { HackathonVoteControl } from "@/components/hackathon-vote-control";
@@ -16,7 +16,7 @@ import { hackathonLogoSrc } from "@/lib/hackathons/logo-hosts";
 import type { HackathonSourceBadge } from "@/lib/hackathons/source-badges";
 import { useTrackStatus } from "@/lib/hackathons/use-track-status";
 import { isVotingClosed, type VoteValue } from "@/lib/hackathons/vote-state";
-import { STREAK_NOISE_URI, streakBloom } from "@/lib/streak-wash";
+import { STREAK_NOISE_URI } from "@/lib/streak-wash";
 
 export type HackathonCardData = {
   /** Search metadata sent with the cached catalog snapshot. */
@@ -126,15 +126,8 @@ function getAccentStyle(name: string) {
   } as CSSProperties & { "--hackathon-accent-rgb": string };
 }
 
-/* The per-card color wash (getCardStreak below) is switched off for now: cards
-   render on plain paper, and the hover spotlight falls back to the shared pine
-   accent from .card-spotlight. The palette, noise and streak code stay intact
-   so flipping this back to true restores the wash, grain and seeded accent. */
-const SHOW_CARD_STREAK = false;
-
-/* Pale tints for the body's airbrushed streak (red, orange, yellow, green,
-   blue). Each card draws one at random, seeded so the pick is stable. They
-   stay pale so the wash reads as background against the beige paper. */
+/* The tints a cover with no image fades into (red, orange, yellow, green,
+   blue). Each card draws one, seeded off its name so the pick is stable. */
 const STREAK_RGB_PALETTE = [
   "248 113 113",
   "251 146 60",
@@ -142,30 +135,6 @@ const STREAK_RGB_PALETTE = [
   "74 222 128",
   "96 165 250",
 ] as const;
-
-/* Moves the invisible spotlight circle with the pointer. Coordinates are set
-   per element (the card's outline, and each inner rule under the cover,
-   between the columns and above the footer) because each paints its
-   radial-gradient in its own box. Writes CSS variables
-   directly so mouse movement never re-renders React. Touch has no hover, so it is skipped. */
-function trackCardSpotlight(event: PointerEvent<HTMLElement>) {
-  if (event.pointerType === "touch") {
-    return;
-  }
-
-  const card = event.currentTarget;
-  const targets = [card, ...card.querySelectorAll<HTMLElement>("[data-card-rule]")];
-
-  for (const target of targets) {
-    /* The rect is in screen pixels, which the hover scale enlarges; the
-       gradient paints in the element's own unscaled box, so convert back. */
-    const rect = target.getBoundingClientRect();
-    const scaleX = rect.width / (target.offsetWidth || rect.width) || 1;
-    const scaleY = rect.height / (target.offsetHeight || rect.height) || 1;
-    target.style.setProperty("--spot-x", `${(event.clientX - rect.left) / scaleX}px`);
-    target.style.setProperty("--spot-y", `${(event.clientY - rect.top) / scaleY}px`);
-  }
-}
 
 /* Where a catalog card sits, for its click events. Cards without it (admin and
    organizer previews, the landing demo) send nothing. */
@@ -225,7 +194,7 @@ function trackCardClick(
   });
 }
 
-/* Tiny LCG so a card's streak can be \"random\" yet deterministic: seeding off
+/* Tiny LCG so a card's cover wash can be \"random\" yet deterministic: seeding off
    the name keeps the shape identical between server and client renders (no
    hydration mismatch) and stable across visits, unlike Math.random(). */
 function seededRandom(seed: number) {
@@ -243,34 +212,6 @@ function nameSeed(name: string) {
     (total, character) => (total * 31 + character.charCodeAt(0)) >>> 0,
     0
   );
-}
-
-/* The tinted wash, grain mask and hover accent for one card. Each card uses a
-   broad, off-canvas circular bloom whose seeded position, proportions and
-   color vary between cards while remaining stable between renders. */
-function getCardStreak(name: string) {
-  const random = seededRandom(nameSeed(name));
-  const entersFromLeft = random() < 0.72;
-  const centerX = Math.round(
-    entersFromLeft ? -18 + random() * 24 : 94 + random() * 24
-  );
-  const centerY = Math.round(14 + random() * 72);
-  const radiusX = Math.round(48 + random() * 16);
-  const radiusY = Math.round(56 + random() * 30);
-  const shoulderRadiusX = radiusX + Math.round(2 + random() * 4);
-  const shoulderRadiusY = radiusY + Math.round(2 + random() * 5);
-  /* Drawn last so adding the color left every card's existing shape as is. */
-  const rgb = STREAK_RGB_PALETTE[Math.floor(random() * STREAK_RGB_PALETTE.length)];
-
-  return {
-    /* Hover color for the card's lines: the cursor spotlight lights the
-       outline and inner divider lines near the pointer in the streak's tint. */
-    accentStyle: { "--card-accent": `rgb(${rgb})` } as CSSProperties,
-    ...streakBloom(
-      { centerX, centerY, radiusX, radiusY, shoulderRadiusX, shoulderRadiusY },
-      rgb
-    ),
-  };
 }
 
 /* The wash for a cover with no image: a vertical gradient from dark brown at
@@ -297,15 +238,27 @@ const cardStages: { value: TrackableStatus; label: string }[] = [
   { value: "attending", label: "Attending" },
 ];
 
-const cardStatusStackClassName = "flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1";
-
 const cardLabelClassName =
   "font-mono text-[10px] font-medium uppercase tracking-[0.12em] @[26rem]:text-[11px]";
 
-const cardStatusClassName =
-  `inline-flex min-h-5 w-max items-center gap-0.5 text-left leading-4 @[26rem]:gap-1 ${cardLabelClassName}`;
+/* Controls laid over the cover sit on small paper chips so they stay readable
+   on any photo, light or dark, in either theme. */
+const coverChipClassName = "rounded-full bg-paper/90 text-ink shadow-sm ring-1 ring-ink/10 backdrop-blur-sm";
 
-/* Selecting a stage tracks the hackathon. Selecting the same stage again removes it. */
+/* Hidden at rest and shown while the card is hovered or holds keyboard focus,
+   on devices that can hover. Touch screens always show it (globals.css). */
+const revealClassName = "card-overlay-reveal";
+
+const cardStatusStackClassName = "flex flex-col items-start gap-1";
+
+const cardStatusClassName =
+  `inline-flex h-6 w-max items-center gap-1 px-2.5 leading-4 ${coverChipClassName} ${cardLabelClassName}`;
+
+/* The Interested / Applied / Attending chips in the cover's bottom-left
+   corner. The chosen stage always shows; the others appear on hover (see
+   revealClassName), and in previews every chip shows so the landing demo and
+   admin screens show the whole card. Selecting a stage tracks the hackathon;
+   selecting it again removes it. */
 function CardStatusStack({
   hackathonId,
   hackathonName,
@@ -346,7 +299,7 @@ function CardStatusStack({
     return (
       <div aria-hidden="true" className={cardStatusStackClassName}>
         {cardStages.map((stage) => (
-          <span className={`${cardStatusClassName} text-ink/55`} key={stage.value}>
+          <span className={`${cardStatusClassName} text-ink/65`} key={stage.value}>
             {stage.label}
           </span>
         ))}
@@ -364,8 +317,8 @@ function CardStatusStack({
             aria-pressed={active}
             data-card-action="track_stage"
             data-card-value={stage.value}
-            className={`${cardStatusClassName} group/action relative z-20 transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-pine ${
-              active ? "text-ink" : "text-ink/55 hover:text-ink"
+            className={`${cardStatusClassName} relative z-20 transition-[color,opacity] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-pine ${
+              active ? "bg-ink! text-paper ring-ink" : `text-ink/65 hover:text-ink ${revealClassName}`
             }`}
             key={stage.value}
             onClick={() => selectStage(stage.value)}
@@ -376,10 +329,7 @@ function CardStatusStack({
             }
             type="button"
           >
-            <span className="relative -mb-1 pb-1">
-              {stage.label}
-              <CardActionUnderline />
-            </span>
+            {stage.label}
             {active ? <Check aria-hidden="true" className="size-2.5 shrink-0 @[26rem]:size-3" strokeWidth={3} /> : null}
           </button>
         );
@@ -388,17 +338,20 @@ function CardStatusStack({
   );
 }
 
-/* Keep date-only metadata stable across server and browser timezones. Short
-   month names so a cross-month range ("Nov 29 to Dec 6 · Sunday") fits on
-   one line of a four-column card. */
-function cardDateLabel(hackathon: HackathonCardData) {
+/* Keep date-only metadata stable across server and browser timezones. A
+   range inside one month stays on one line ("Nov 2 to 11"); one that crosses
+   months puts the end on its own line ("Nov 2 to" / "Dec 11"), and one that
+   crosses years adds the years. The weekday is returned apart for the card's
+   eye hint. Listings without a parseable start show their stored date text. */
+function cardDateParts(hackathon: HackathonCardData): { lines: string[]; weekday: string | null } {
   const start = hackathon.startsAt ? new Date(hackathon.startsAt) : null;
   const end = hackathon.endsAt ? new Date(hackathon.endsAt) : null;
 
   if (!start || Number.isNaN(start.getTime())) {
-    return hackathon.date;
+    return { lines: [hackathon.date], weekday: null };
   }
 
+  const weekday = start.toLocaleDateString("en-US", { timeZone: "UTC", weekday: "long" });
   const sameYear = !end || start.getUTCFullYear() === end.getUTCFullYear();
   const formatDay = (date: Date) => date.toLocaleDateString("en-US", {
     timeZone: "UTC",
@@ -406,18 +359,165 @@ function cardDateLabel(hackathon: HackathonCardData) {
     day: "numeric",
     ...(!sameYear ? { year: "numeric" as const } : {}),
   });
-  let range = formatDay(start);
 
-  if (end && !Number.isNaN(end.getTime()) && end.getTime() > start.getTime()) {
-    const sameMonth = sameYear && start.getUTCMonth() === end.getUTCMonth();
-    const sameDay = sameMonth && start.getUTCDate() === end.getUTCDate();
-    if (!sameDay) {
-      range += ` to ${sameMonth ? end.getUTCDate() : formatDay(end)}`;
-    }
+  if (!end || Number.isNaN(end.getTime()) || end.getTime() <= start.getTime()) {
+    return { lines: [formatDay(start)], weekday };
   }
 
-  const weekday = start.toLocaleDateString("en-US", { timeZone: "UTC", weekday: "long" });
-  return `${range} · ${weekday}`;
+  const sameMonth = sameYear && start.getUTCMonth() === end.getUTCMonth();
+
+  if (sameMonth) {
+    const sameDay = start.getUTCDate() === end.getUTCDate();
+    return { lines: [sameDay ? formatDay(start) : `${formatDay(start)} to ${end.getUTCDate()}`], weekday };
+  }
+
+  return { lines: [`${formatDay(start)} to`, formatDay(end)], weekday };
+}
+
+/* A small eye in a circle beside the date. Hovering or focusing it shows the
+   start's weekday in a tooltip; on touch screens a tap toggles it. The
+   tooltip hangs to the left so it never runs off the card's right edge. */
+function CardWeekdayHint({ weekday }: { weekday: string }) {
+  const [open, setOpen] = useState(false);
+  const label = `Starts ${weekday}`;
+
+  return (
+    <span className="group/day relative z-20 inline-flex shrink-0">
+      <button
+        aria-label={label}
+        className="grid size-5 place-items-center rounded-full border border-ink/25 text-ink/60 transition-colors hover:border-ink/50 hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-pine"
+        onBlur={() => setOpen(false)}
+        onClick={() => setOpen((current) => !current)}
+        onMouseLeave={() => setOpen(false)}
+        type="button"
+      >
+        <Eye aria-hidden="true" className="size-3" strokeWidth={2} />
+      </button>
+      <span
+        aria-hidden="true"
+        className={`pointer-events-none absolute bottom-full right-0 z-30 mb-1.5 whitespace-nowrap rounded-md bg-ink px-2 py-1 font-sans text-xs font-medium text-paper shadow-sm transition-[opacity,translate] duration-150 motion-reduce:transition-none ${
+          open
+            ? "translate-y-0 opacity-100"
+            : "translate-y-0.5 opacity-0 group-hover/day:translate-y-0 group-hover/day:opacity-100 group-has-[:focus-visible]/day:translate-y-0 group-has-[:focus-visible]/day:opacity-100"
+        }`}
+      >
+        {label}
+      </span>
+    </span>
+  );
+}
+
+/* Splits a title so its last word can stay glued to the ↗ after it. */
+function splitLastWord(text: string) {
+  const space = text.lastIndexOf(" ");
+  return space === -1 ? { head: "", last: text } : { head: text.slice(0, space + 1), last: text.slice(space + 1) };
+}
+
+/* The name, at most two lines, always ending in the ↗ ("Build Your Balanced
+   Team: A Miro x…↗"). CSS line-clamp would cut the arrow off with the text,
+   so a long name is shortened here instead: a hidden copy of the title is
+   filled with shorter and shorter cuts (binary search) until name + "…" + ↗
+   fits two lines. The last word and the arrow never break apart, so the
+   arrow can't wrap onto a line of its own. line-clamp-2 stays on as a
+   fallback for the server render and the first paint. */
+function CardTitle({ name }: { name: string }) {
+  const titleRef = useRef<HTMLHeadingElement>(null);
+  const [shortened, setShortened] = useState<string | null>(null);
+
+  useEffect(() => {
+    const title = titleRef.current;
+    const text = title?.firstElementChild;
+
+    if (!title || !(text instanceof HTMLElement)) {
+      return;
+    }
+
+    let measuredWidth = -1;
+
+    const measure = () => {
+      const width = title.clientWidth;
+
+      if (width === 0 || width === measuredWidth) {
+        return;
+      }
+
+      measuredWidth = width;
+      const lineHeight = Number.parseFloat(getComputedStyle(text).lineHeight);
+      const maxHeight = lineHeight * 2 + 1;
+      const probe = text.cloneNode(true) as HTMLElement;
+      const head = probe.querySelector<HTMLElement>("[data-title-head]");
+      const last = probe.querySelector<HTMLElement>("[data-title-last]");
+
+      if (!head || !last || !Number.isFinite(lineHeight)) {
+        return;
+      }
+
+      probe.classList.remove("line-clamp-2");
+      Object.assign(probe.style, { position: "absolute", left: "0", top: "0", width: `${width}px`, visibility: "hidden" });
+      title.append(probe);
+
+      const fits = (candidate: string) => {
+        const parts = splitLastWord(candidate);
+        head.textContent = parts.head;
+        last.textContent = parts.last;
+        return probe.scrollHeight <= maxHeight;
+      };
+      const cut = (length: number) => `${name.slice(0, length).replace(/[\s·:,;|/–—-]+$/, "")}…`;
+
+      if (fits(name)) {
+        setShortened(null);
+      } else {
+        let low = 1;
+        let high = name.length - 1;
+
+        while (low < high) {
+          const middle = Math.ceil((low + high) / 2);
+
+          if (fits(cut(middle))) {
+            low = middle;
+          } else {
+            high = middle - 1;
+          }
+        }
+
+        setShortened(cut(low));
+      }
+
+      probe.remove();
+    };
+
+    // Old browsers and test DOMs without ResizeObserver measure once.
+    const observer = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(measure);
+    measure();
+    observer?.observe(title);
+    // A web font landing can re-wrap the name without resizing its box.
+    void document.fonts?.ready.then(() => {
+      measuredWidth = -1;
+      measure();
+    });
+
+    return () => observer?.disconnect();
+  }, [name]);
+
+  const { head, last } = splitLastWord(shortened ?? name);
+
+  return (
+    <h2
+      /* Always the full name, so screen readers and tests never get the cut. */
+      aria-label={name}
+      className="relative min-w-0 text-[1.2rem] font-normal leading-[1.2] tracking-[-0.03em] text-ink @[22rem]:text-[1.35rem]"
+      ref={titleRef}
+      title={shortened ? name : undefined}
+    >
+      <span className="line-clamp-2">
+        <span data-title-head="">{head}</span>
+        <span className="whitespace-nowrap">
+          <span data-title-last="">{last}</span>
+          <ArrowUpRight aria-hidden="true" className="ml-1 inline-block size-[0.8em] align-[-0.08em]" strokeWidth={1.75} />
+        </span>
+      </span>
+    </h2>
+  );
 }
 
 function themeTagsFromDescription(description?: string | null) {
@@ -509,24 +609,14 @@ function CardCoverImage({ hackathon }: { hackathon: HackathonCardData }) {
   );
 }
 
-/* The underline animates on hover and stays visible for the selected stage. */
-function CardActionUnderline() {
-  return (
-    <span
-      aria-hidden="true"
-      className="pointer-events-none absolute inset-x-0 bottom-0 h-[1.5px] origin-left scale-x-0 bg-moss transition-transform! duration-300! ease-out! group-hover/action:scale-x-100 group-aria-pressed/action:scale-x-100 motion-reduce:transition-none!"
-    />
-  );
-}
-
 /* Just the arrow at rest. On hover/focus the "More info" label slides out
    leftward from behind the arrow: the label's grid column animates 0fr -> 1fr
-   while the text eases in from the right. The link sits at the right end of
-   the footer, so the arrow stays put and the row grows to its left. */
+   while the text eases in from the right. The link sits in the cover's
+   bottom-right corner, so the arrow stays put and the chip grows to its left. */
 const cardFooterLinkClassName =
-  `group/more relative z-20 inline-flex min-h-8 items-center rounded-full text-ink/70 transition-colors hover:text-pine focus-visible:text-pine focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-pine ${cardLabelClassName}`;
+  `group/more relative z-20 inline-flex min-h-8 items-center rounded-full text-ink/75 transition-colors hover:text-pine focus-visible:text-pine focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-pine ${cardLabelClassName}`;
 
-/* Route to our detail page, on the right of the footer under the rule. Inside
+/* Route to our detail page, in the cover's bottom-right corner. Inside
    the app the navigation is intercepted and opens the side panel over the
    list (app/(app)/@panel). Preview cards show the label but never navigate. */
 function CardMoreInfoLink({ hackathon, preview }: { hackathon: HackathonCardData; preview: boolean }) {
@@ -574,7 +664,7 @@ function CardMoreInfoLink({ hackathon, preview }: { hackathon: HackathonCardData
 }
 
 /* Makes the whole cover card clickable: an empty link stretched over the card
-   at z-[1], under the status buttons and footer (z-20), which stay clickable
+   at z-[1], under the controls on the cover (z-20), which stay clickable
    on their own. Opens the organizer's site in a new tab so the user keeps
    their place in the results; listings with no site fall back to our detail
    page. Preview cards never navigate. */
@@ -586,7 +676,7 @@ function CardStretchedLink({ hackathon, preview }: { hackathon: HackathonCardDat
   }
 
   const className =
-    "absolute inset-0 z-[1] rounded-[7px] focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-pine";
+    "absolute inset-0 z-[1] rounded-[4px] focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-pine";
 
   if (hackathon.websiteUrl) {
     return (
@@ -619,7 +709,7 @@ function CardStretchedLink({ hackathon, preview }: { hackathon: HackathonCardDat
   );
 }
 
-/* The footer's ▲ score ▼. Only rendered when the card was loaded with vote
+/* The cover's ▲ score ▼ chip. Only rendered when the card was loaded with vote
    data, so admin and marketing previews built from bare payloads skip it.
    Ended events keep their final score but no longer take votes. */
 function CardVotes({ hackathon, preview }: { hackathon: HackathonCardData; preview: boolean }) {
@@ -781,166 +871,162 @@ export function HackathonCard({
     );
   }
 
-  const dateLabel = cardDateLabel(hackathon);
+  const date = cardDateParts(hackathon);
   const countryDisplay = hackathon.country ? getCountryDisplay(hackathon.country) : null;
   const locationLine = [countryDisplay?.label, hackathon.location].filter(Boolean).join(", ");
-  const streak = SHOW_CARD_STREAK ? getCardStreak(hackathon.name) : null;
-  /* A cover with no image gets a seeded two-bloom wash instead, whatever
-     SHOW_CARD_STREAK says: it stands in for the missing picture. */
-  const coverStreak = hackathon.image ? null : getCoverWash(hackathon.name);
+  /* A cover with no image gets a seeded brown-to-color wash instead. */
+  const coverWash = hackathon.image ? null : getCoverWash(hackathon.name);
+  const hasVotes = hackathon.upvotes !== undefined;
+  const hasCornerControls = Boolean(hackathon.slug) || Boolean(cornerAction);
+  /* Previews (landing demo, admin) show every control at once: nobody hovers
+     the demo, and admins should see the whole card. */
+  const reveal = preview ? "" : revealClassName;
   const handleTrackedClick =
     analytics && !preview ? (event: MouseEvent<HTMLElement>) => trackCardClick(event, hackathon, analytics) : undefined;
 
+  /* Laid out like a gallery listing: the cover on its own, then the name with
+     the date to its right, and the location and blurb under it in small mono.
+     No box around it. The tracking stages, votes and More info sit on the
+     cover as chips (see coverChipClassName). */
   return (
     <article
       onAuxClickCapture={handleTrackedClick}
       onClickCapture={handleTrackedClick}
-      className={`card-spotlight group @container relative flex w-full max-w-[56rem] min-w-0 flex-col overflow-hidden rounded-lg ${
+      className={`hackathon-cover-card group @container relative flex w-full max-w-[56rem] min-w-0 flex-col ${
         /* Past editions read as faded — dimmed just enough to signal "already
            happened" without hurting text legibility. Hover restores full
            strength so the card is still easy to inspect. */
-        hackathon.isPast ? "opacity-70 hover:opacity-100 focus-within:opacity-100" : ""
+        hackathon.isPast ? "opacity-70 transition-opacity hover:opacity-100 focus-within:opacity-100" : ""
       }`}
-      onPointerMove={trackCardSpotlight}
-      style={streak?.accentStyle}
     >
       <CardStretchedLink hackathon={hackathon} preview={preview} />
 
-      {/* The cover rounds only its top corners, with no outline of its own.
-          7px is the card's 8px radius less its 1px border, so the top corners
-          follow the card's inner edge exactly. The bottom corners stay square
-          so the cover meets the divider beneath it flush. */}
       <div
-        className={`relative shrink-0 overflow-hidden rounded-t-[7px] ${
+        className={`relative shrink-0 overflow-hidden rounded-[4px] bg-ink/[0.04] ${
           /* Square, the shape of the thumbnails and of most organizer
-             covers. The pipeline board's compact cards keep a short band so
-             a column of them stays scannable. */
+             covers. The admin importer's compact previews keep a short band
+             so a column of them stays scannable. */
           compact ? "aspect-[5/2]" : "aspect-square"
         }`}
       >
         {hackathon.image ? (
           <CardCoverImage hackathon={hackathon} />
-        ) : coverStreak ? (
+        ) : coverWash ? (
           /* No image: a brown-to-color gradient and its grain fill the
-             cover, with the full name set as a title in the top-left corner.
-             The name is aria-hidden because the card's h2 already says it. */
+             cover, with the full name set as a title in the top-left corner,
+             under the source chip when there is one. The name is aria-hidden
+             because the card's h2 already says it. */
           <span
             aria-hidden="true"
             className="relative block size-full bg-paper"
-            style={{ backgroundImage: coverStreak.wash }}
+            style={{ backgroundImage: coverWash.wash }}
           >
             <span
               className="pointer-events-none absolute inset-0 opacity-70 mix-blend-overlay"
               style={{
                 backgroundImage: STREAK_NOISE_URI,
-                maskImage: coverStreak.mask,
-                WebkitMaskImage: coverStreak.mask,
+                maskImage: coverWash.mask,
+                WebkitMaskImage: coverWash.mask,
               }}
             />
             <span
-              className={`absolute left-4 top-4 max-w-[80%] text-left text-[1.6rem] font-semibold leading-[1.05] tracking-[-0.045em] text-[#f3ece1] @[26rem]:left-5 @[26rem]:top-5 @[26rem]:text-[2rem] ${
-                compact ? "line-clamp-2" : "line-clamp-3"
-              }`}
+              className={`absolute left-4 max-w-[80%] text-left text-[1.6rem] font-semibold leading-[1.05] tracking-[-0.045em] text-[#f3ece1] @[26rem]:left-5 @[26rem]:text-[2rem] ${
+                hackathon.source || hackathon.isPast ? "top-13 @[26rem]:top-14" : "top-4 @[26rem]:top-5"
+              } ${compact ? "line-clamp-2" : "line-clamp-3"}`}
             >
               {hackathon.name}
             </span>
           </span>
         ) : null}
+
+        {/* Where the listing came from, and whether it already happened.
+            Always shown, like the reference's "● NEW" tag. */}
+        {hackathon.source || hackathon.isPast ? (
+          <div className="pointer-events-none absolute left-3 top-3 z-20 flex flex-wrap gap-1.5 @[26rem]:left-4 @[26rem]:top-4">
+            {hackathon.source ? (
+              <span className={`inline-flex h-6 items-center gap-1.5 rounded-[5px] border border-white/85 bg-black/30 px-2 text-white backdrop-blur-[2px] ${cardLabelClassName}`}>
+                <span aria-hidden="true" className="size-1.5 rounded-full bg-current" />
+                {hackathon.source.label}
+              </span>
+            ) : null}
+            {hackathon.isPast ? (
+              <span className={`inline-flex h-6 items-center rounded-[5px] border border-white/85 bg-black/30 px-2 text-white backdrop-blur-[2px] ${cardLabelClassName}`}>
+                Past edition
+              </span>
+            ) : null}
+          </div>
+        ) : null}
+
+        {hasVotes ? (
+          <div className={`absolute right-3 top-3 z-20 px-0.5 @[26rem]:right-4 @[26rem]:top-4 ${coverChipClassName} ${reveal}`}>
+            <CardVotes hackathon={hackathon} preview={preview} />
+          </div>
+        ) : null}
+
+        <div className="absolute bottom-3 left-3 z-20 @[26rem]:bottom-4 @[26rem]:left-4">
+          <CardStatusStack
+            hackathonId={hackathon.id}
+            hackathonName={hackathon.name}
+            initialStatus={hackathon.trackedStatus}
+            preview={preview}
+          />
+        </div>
+
+        {hasCornerControls ? (
+          <div
+            className={`absolute bottom-3 right-3 z-20 flex items-center gap-1 px-0.5 @[26rem]:bottom-4 @[26rem]:right-4 ${coverChipClassName} ${reveal}`}
+          >
+            <CardMoreInfoLink hackathon={hackathon} preview={preview} />
+            {cornerAction ? <div className="shrink-0">{cornerAction}</div> : null}
+          </div>
+        ) : null}
       </div>
 
-      {/* The tinted wash (when SHOW_CARD_STREAK is on) is the body's own
-          background so it paints under the text; only the grain rides above
-          as an overlay. The body's top rule is the line under the cover, drawn here rather than on the
-          cover so it spans the card's full width. A
-          shade darker than the card's other lines so it reads as the main
-          divide. Like every inner line it is a spotlight rule laid over a
-          transparent border, so layout keeps the border's 1px. */}
-      <div
-        className="relative flex min-w-0 flex-1 flex-col border-t border-transparent"
-        style={streak ? { backgroundImage: streak.wash } : undefined}
-      >
-        {streak ? (
-          <div
-            aria-hidden="true"
-            className="pointer-events-none absolute inset-0 opacity-70 mix-blend-overlay"
-            style={{
-              backgroundImage: STREAK_NOISE_URI,
-              maskImage: streak.mask,
-              WebkitMaskImage: streak.mask,
-            }}
-          />
-        ) : null}
-        <span
-          aria-hidden="true"
-          className="card-spotlight-rule pointer-events-none absolute inset-x-0 -top-px h-px"
-          data-card-rule="strong"
-        />
-        <div
-          className={`flex min-w-0 flex-1 flex-col px-5 pb-4 pt-9 @[26rem]:px-7 @[26rem]:pt-10.5 ${
-            compact ? "min-h-48" : "min-h-72"
-          }`}
-        >
-          {hackathon.isPast ? (
-            <span className="mb-2.5 block font-mono text-[10px] uppercase tracking-[0.12em] text-ink/45">
-              Past edition
-            </span>
-          ) : null}
-          <h2 className="line-clamp-2 text-[1.6rem] font-medium leading-[1.05] tracking-[-0.045em] text-ink @[26rem]:text-[1.9rem]">
-            {hackathon.name}
-          </h2>
-
-          <div className="mt-2 font-sans text-[19.5px] font-normal leading-[28.5px] text-ink/60">
-            {locationLine ? (
-              <p className="truncate" title={locationLine}>{locationLine}</p>
-            ) : null}
-            <p className="truncate" title={dateLabel}>{dateLabel}</p>
-          </div>
-
-          {/* The footer takes the leftover height, keeping its rule aligned
-              across each row of cards. */}
-          {hackathon.descriptionPending ? (
-            /* Three of the blurb's four lines, at its line height, so the card
-               barely moves when the text lands. */
-            <div aria-hidden="true" className="mb-5 mt-3 space-y-[7px] py-[3.5px]">
-              {["w-full", "w-11/12", "w-3/5"].map((width) => (
-                <div className={`${width} h-3 rounded-sm bg-ink/[0.06] motion-safe:animate-pulse`} key={width} />
+      <div className="flex min-w-0 flex-1 flex-col pt-3.5">
+        <div className="flex items-start justify-between gap-3">
+          <CardTitle name={hackathon.name} />
+          {/* The date sits where a listing would show its price: one line,
+              or two when the range crosses months. The eye beside it shows
+              the weekday. */}
+          <div className="flex shrink-0 items-start gap-1.5 pt-0.5">
+            <p className="text-right font-mono text-[13px] leading-5 text-ink/80 @[22rem]:text-[14px] @[22rem]:leading-[22px]">
+              {date.lines.map((line) => (
+                <span className="block whitespace-nowrap" key={line}>
+                  {line}
+                </span>
               ))}
-            </div>
-          ) : (
-            <p className="mb-5 mt-3 line-clamp-4 text-[13px] leading-[19px] text-ink/70">
-              {cardDescription(hackathon)}
             </p>
-          )}
-
-          {/* Ruled footer: votes and the Interested / Applied / Attending
-              stages on the left; More info (and the board's remove button,
-              when present) on the right. The left group wraps the stages
-              under the votes on narrow cards. The rule is its own element so the cursor
-              spotlight can light the stretch under the pointer. `min-h-8`
-              matches the link's and the remove button's own height, so every
-              card's footer is one height whether or not either exists and a
-              row of cards still lines up. */}
-          <div className="relative z-20 mt-auto pt-4">
-            <span
-              aria-hidden="true"
-              className="card-spotlight-rule pointer-events-none absolute inset-x-0 top-0 h-px"
-              data-card-rule
-            />
-            <div className="flex min-h-8 items-center justify-end gap-3">
-              <div className="mr-auto flex min-w-0 flex-wrap items-center gap-x-5 gap-y-2">
-                <CardVotes hackathon={hackathon} preview={preview} />
-                <CardStatusStack
-                  hackathonId={hackathon.id}
-                  hackathonName={hackathon.name}
-                  initialStatus={hackathon.trackedStatus}
-                  preview={preview}
-                />
-              </div>
-              <CardMoreInfoLink hackathon={hackathon} preview={preview} />
-              {cornerAction ? <div className="shrink-0">{cornerAction}</div> : null}
-            </div>
+            {date.weekday ? <CardWeekdayHint weekday={date.weekday} /> : null}
           </div>
         </div>
+
+        {/* Location and blurb share one small mono face, size and color. */}
+        {locationLine ? (
+          <p
+            className="mt-1.5 truncate font-mono text-[12px] leading-[18px] text-ink/70 @[22rem]:text-[13px] @[22rem]:leading-5"
+            title={locationLine}
+          >
+            {locationLine}
+          </p>
+        ) : null}
+
+        {hackathon.descriptionPending ? (
+          /* Three bars at the blurb's line height, so the card barely moves
+             when the text lands. */
+          <div aria-hidden="true" className="mt-1.5 space-y-[7px] py-[3.5px]">
+            {["w-full", "w-11/12", "w-3/5"].map((width) => (
+              <div className={`${width} h-[11px] rounded-sm bg-ink/[0.06] motion-safe:animate-pulse`} key={width} />
+            ))}
+          </div>
+        ) : (
+          <p
+            className={`mt-1.5 font-mono text-[12px] leading-[18px] text-ink/70 @[22rem]:text-[13px] @[22rem]:leading-5 ${
+              compact ? "line-clamp-2" : "line-clamp-3"
+            }`}
+          >
+            {cardDescription(hackathon)}
+          </p>
+        )}
       </div>
     </article>
   );

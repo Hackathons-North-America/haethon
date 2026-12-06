@@ -267,11 +267,13 @@ function CatalogSkeleton() {
       role="status"
     >
       {Array.from({ length: 8 }, (_, index) => (
-        <div
-          aria-hidden="true"
-          className="h-[40rem] rounded-[7px] border border-ink/10 bg-ink/[0.04] motion-safe:animate-pulse"
-          key={index}
-        />
+        <div aria-hidden="true" className="motion-safe:animate-pulse" key={index}>
+          <div className="aspect-square rounded-[4px] bg-ink/[0.06]" />
+          <div className="mt-3.5 h-6 w-2/3 rounded-sm bg-ink/[0.06]" />
+          <div className="mt-2.5 h-3 w-2/5 rounded-sm bg-ink/[0.06]" />
+          <div className="mt-2.5 h-3 w-full rounded-sm bg-ink/[0.06]" />
+          <div className="mt-2 h-3 w-4/5 rounded-sm bg-ink/[0.06]" />
+        </div>
       ))}
     </div>
   );
