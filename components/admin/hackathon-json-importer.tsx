@@ -711,8 +711,21 @@ export function HackathonJsonImporter({
           <div className="space-y-4">
             <p className="text-sm text-ink/55">
               Added {addedOn.format(new Date(card.createdAt))}
-              {card.via === "scraper" ? " by the scraper" : card.via === "upload" ? " from an upload" : ""}
+              {card.via === "scraper"
+                ? " by the scraper"
+                : card.via === "upload"
+                  ? " from an upload"
+                  : card.via === "recurring"
+                    ? " by the weekly recurring-hackathon check"
+                    : ""}
             </p>
+            {card.via === "recurring" ? (
+              <p className="rounded-lg border border-warning/30 bg-warning-soft px-3 py-2 text-sm leading-6 text-warning-ink">
+                This series&apos; website changed, so its next edition is probably announced. The dates are{" "}
+                <span className="font-semibold">estimated</span>: last edition&apos;s, moved forward a year to the
+                same weekday. Check the website and fix the dates before approving.
+              </p>
+            ) : null}
             <HackathonCardPreview compact payload={card.payload} previewId={`import-preview-${card.id}`} />
             <HackathonPayloadDetails payload={card.payload} />
           </div>

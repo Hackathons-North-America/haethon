@@ -71,29 +71,31 @@ export function isPrivateOrReservedAddress(address: string) {
   );
 }
 
-function assertSafeUrl(rawUrl: string) {
+/** Parses a URL the server is about to fetch and refuses non-https, credentials and local or private hosts. */
+export function assertSafeRemoteUrl(rawUrl: string) {
   const url = new URL(rawUrl);
 
   if (url.protocol !== "https:" || url.username || url.password) {
-    throw new Error("Unsafe image URL.");
+    throw new Error("Unsafe remote URL.");
   }
 
   const hostname = url.hostname.replace(/^\[|\]$/g, "").toLowerCase();
 
   if (hostname === "localhost" || hostname.endsWith(".localhost") || hostname.endsWith(".local")) {
-    throw new Error("Unsafe image host.");
+    throw new Error("Unsafe remote host.");
   }
 
   if (isIP(hostname)) {
     if (isPrivateOrReservedAddress(hostname)) {
-      throw new Error("Unsafe image address.");
+      throw new Error("Unsafe remote address.");
     }
   }
 
   return url;
 }
 
-function createSafeAgent() {
+/** An undici agent whose sockets only ever connect to public addresses (checked at connect time, so DNS rebinding cannot slip past). */
+export function createSafeRemoteAgent() {
   return new Agent({
     connect: {
       // Validate and pin the exact addresses used by the socket. Doing a
@@ -107,7 +109,7 @@ function createSafeAgent() {
           }
 
           if (addresses.length === 0 || addresses.some(({ address }) => isPrivateOrReservedAddress(address))) {
-            callback(new Error("Unsafe image address."), "", 4);
+            callback(new Error("Unsafe remote address."), "", 4);
             return;
           }
 
@@ -116,7 +118,7 @@ function createSafeAgent() {
             : addresses;
 
           if (candidates.length === 0) {
-            callback(new Error("Unsafe image address."), "", 4);
+            callback(new Error("Unsafe remote address."), "", 4);
             return;
           }
 
@@ -169,10 +171,10 @@ export function detectImageContentType(bytes: Uint8Array) {
 }
 
 export async function fetchSafeRemoteImage(rawUrl: string, maxBytes: number) {
-  let url = assertSafeUrl(rawUrl);
+  let url = assertSafeRemoteUrl(rawUrl);
 
   for (let redirectCount = 0; redirectCount <= MAX_REDIRECTS; redirectCount += 1) {
-    const agent = createSafeAgent();
+    const agent = createSafeRemoteAgent();
 
     try {
       const response = await fetch(url, {
@@ -190,7 +192,7 @@ export async function fetchSafeRemoteImage(rawUrl: string, maxBytes: number) {
         }
 
         await response.body?.cancel();
-        url = assertSafeUrl(new URL(location, url).toString());
+        url = assertSafeRemoteUrl(new URL(location, url).toString());
         continue;
       }
 

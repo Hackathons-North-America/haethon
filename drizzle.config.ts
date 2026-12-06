@@ -26,6 +26,7 @@ const appTables = [
   "hackathon_locations",
   "hackathon_results",
   "hackathon_series",
+  "hackathon_series_watches",
   "hackathon_submissions",
   "hackathon_tags",
   "hackathon_votes",

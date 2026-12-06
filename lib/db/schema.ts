@@ -525,6 +525,27 @@ export const hackathonSubmissions = pgTable(
   ]
 );
 
+/* The weekly recurring-hackathon watch (lib/hackathons/recurring-watch.ts):
+   for each series marked recurring, the page last read for it and a hash of
+   that page's visible text. A new hash after the quiet period queues the
+   series' next edition on /admin/import; submissionId is that card, and no
+   new card is raised while it waits for a decision. */
+export const hackathonSeriesWatches = pgTable("hackathon_series_watches", {
+  seriesId: uuid("series_id")
+    .primaryKey()
+    .references(() => hackathonSeries.id, { onDelete: "cascade" }),
+  url: text("url").notNull(),
+  contentHash: varchar("content_hash", { length: 64 }).notNull(),
+  checkedAt: timestamp("checked_at", { withTimezone: true }).notNull(),
+  /* When the hash last changed after the quiet period (a card was raised). */
+  changedAt: timestamp("changed_at", { withTimezone: true }),
+  submissionId: uuid("submission_id").references(() => hackathonSubmissions.id, { onDelete: "set null" }),
+  /* Why the last read failed; null after a successful read. The hash is kept. */
+  lastError: text("last_error"),
+  createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
+});
+
 export const organizerClaims = pgTable(
   "organizer_claims",
   {

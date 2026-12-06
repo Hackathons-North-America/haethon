@@ -17,9 +17,16 @@ import { slugify } from "@/lib/hackathons/utils";
 
 export const IMPORT_ORIGIN = "admin_import";
 
-/* Who put the card in the queue: the scraper's scheduled run, or an admin
-   pasting JSON on /admin/import. */
-export type ImportVia = "scraper" | "upload";
+/* Who put the card in the queue: the scraper's scheduled run, an admin
+   pasting JSON on /admin/import, or the weekly recurring-hackathon watch
+   (lib/hackathons/recurring-watch.ts), whose cards are last year's edition
+   with estimated dates. */
+export const IMPORT_VIAS = ["scraper", "upload", "recurring"] as const;
+export type ImportVia = (typeof IMPORT_VIAS)[number];
+
+export function isImportVia(value: unknown): value is ImportVia {
+  return IMPORT_VIAS.includes(value as ImportVia);
+}
 
 /* Stored with a card for the queue's own use; never part of the event. */
 const CARD_ONLY_KEYS = ["origin", "submitterType", "importKeys", "importVia", "importError", "importEdited"] as const;
@@ -111,7 +118,7 @@ export function toImportCardView(row: {
       ? { hackathonId: row.matchedHackathonId, name: row.matchedHackathonName, score: Number(row.duplicateScore ?? 0) }
       : null,
     error: text(row.payload.importError) || null,
-    via: via === "scraper" || via === "upload" ? via : null,
+    via: isImportVia(via) ? via : null,
     createdAt: row.createdAt.toISOString(),
   };
 }
