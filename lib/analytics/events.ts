@@ -14,8 +14,7 @@ export type HackathonCardAction =
   /* The footer's "More info" arrow: our detail panel. */
   | "more_info"
   /* Interested / Applied / Attending. */
-  | "track_stage"
-  | "vote";
+  | "track_stage";
 
 /* Every element of the search bar a click can land on. */
 export type SearchBarElement =
@@ -65,10 +64,8 @@ type AnalyticsEvents = {
     source: string | null;
     /* track_stage: the stage clicked. */
     stage?: string;
-    /* vote: which arrow. */
-    vote?: "up" | "down";
-    /* track_stage / vote: the click undid the current choice (clicking the
-       active stage untracks; clicking the active arrow clears the vote). */
+    /* track_stage: the click undid the current choice (clicking the active
+       stage untracks). */
     removed?: boolean;
   };
 

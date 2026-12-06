@@ -223,7 +223,8 @@ function DemoHeader({ activeRegionId, regionCountry }: { activeRegionId: string 
 /**
  * The landing page's "see it working" window: a scaled-down copy of
  * /hackathons with hand-picked catalog cards (catalog-demo-data.ts), and a scripted cursor that clicks a
- * region tab (the grid swaps to that region's events) and then upvotes one.
+ * region tab (the grid swaps to that region's events) and then scrolls down
+ * through them.
  *
  * It is a picture, not a control: hidden from assistive tech, inert, and
  * covered by a single link to /hackathons. The script only runs while the
@@ -243,7 +244,6 @@ export function CatalogDemo({ data }: { data: LandingDemoData }) {
   const [scale, setScale] = useState<number | null>(null);
   const [inView, setInView] = useState(false);
   const [regionOn, setRegionOn] = useState(false);
-  const [voted, setVoted] = useState(false);
   const [pressed, setPressed] = useState(false);
   const [clicks, setClicks] = useState<(Point & { id: number })[]>([]);
 
@@ -312,7 +312,7 @@ export function CatalogDemo({ data }: { data: LandingDemoData }) {
     const { signal } = controller;
     const pause = (ms: number) => wait(ms, signal);
     const regionSelector = `[data-demo-region="${data.region.id}"]`;
-    const voteSelector = '[data-demo-vote] button[aria-label^="Upvote"]';
+    const firstCardSelector = "[data-demo-first]";
     let clickId = 0;
 
     let bendSide = 1;
@@ -385,7 +385,6 @@ export function CatalogDemo({ data }: { data: LandingDemoData }) {
            on screen and they mount again, so each run starts without any. */
         setClicks([]);
         setRegionOn(false);
-        setVoted(false);
         await glideTo(CURSOR_REST);
         await pause(1100);
 
@@ -394,18 +393,15 @@ export function CatalogDemo({ data }: { data: LandingDemoData }) {
         await click(() => setRegionOn(true));
         await pause(1500);
 
-        // Scroll until the first card's footer sits in the lower part of the
-        // window, then upvote it.
-        const vote = locate(voteSelector);
+        // Scroll until the first card's middle sits in the upper part of the
+        // window, so the region's cards fill the view, and linger there.
+        const firstCard = locate(firstCardSelector);
         const pageHeight = pageRef.current?.offsetHeight ?? PAGE_HEIGHT;
 
-        if (vote) {
-          await scrollTo(Math.round(Math.min(Math.max(vote.y - PAGE_HEIGHT * 0.66, 0), pageHeight - PAGE_HEIGHT)));
+        if (firstCard) {
+          await scrollTo(Math.round(Math.min(Math.max(firstCard.y - PAGE_HEIGHT * 0.4, 0), pageHeight - PAGE_HEIGHT)));
         }
 
-        await pause(350);
-        await moveTo(voteSelector);
-        await click(() => setVoted(true));
         await pause(2200);
 
         // Back to the top and clear the tab, as a second click does on the
@@ -427,9 +423,7 @@ export function CatalogDemo({ data }: { data: LandingDemoData }) {
 
   const region = regionPresets.find((preset) => preset.id === data.region.id);
   const regionCountry = region?.filters.countries.length === 1 ? region.filters.countries[0]! : null;
-  const cards: HackathonCardData[] = (regionOn ? data.region.cards : data.cards).map((card, index) =>
-    regionOn && voted && index === 0 ? { ...card, upvotes: (card.upvotes ?? 0) + 1, viewerVote: 1 } : card
-  );
+  const cards: HackathonCardData[] = regionOn ? data.region.cards : data.cards;
 
   return (
     <div className="relative min-w-0" ref={windowRef}>
@@ -462,17 +456,15 @@ export function CatalogDemo({ data }: { data: LandingDemoData }) {
                   <p className="mb-7 font-serif text-[23.4px] font-semibold tracking-[-0.02em] text-ink">
                     Upcoming hackathons
                   </p>
-                  {/* Preview cards dim their disabled vote arrows; the real
-                      catalog's are full strength, so undo that here. Keyed by
-                      the tab so a switch replays the cards' entrance. */}
+                  {/* Keyed by the tab so a switch replays the cards' entrance. */}
                   <div
-                    className="grid grid-cols-3 gap-x-8 gap-y-14 [&_button:disabled]:opacity-100"
+                    className="grid grid-cols-3 gap-x-8 gap-y-14"
                     key={regionOn ? "region" : "all"}
                   >
                     {cards.map((card, index) => (
                       <div
                         className="flex animate-demo-card-in motion-reduce:animate-none"
-                        data-demo-vote={index === 0 ? "" : undefined}
+                        data-demo-first={index === 0 ? "" : undefined}
                         key={card.id}
                         style={{ animationDelay: `${index * 70}ms` }}
                       >

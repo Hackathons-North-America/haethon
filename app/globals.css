@@ -152,7 +152,7 @@ html[data-catalog-url="filtered"] [data-catalog-results] {
   visibility: hidden;
 }
 
-/* Hackathon cover cards (HackathonCard). The tracking stages, votes and More
+/* Hackathon cover cards (HackathonCard). The tracking stages and More
    info sit on the cover as chips that stay out of the way: on devices that can
    hover they are hidden until the card is hovered or holds keyboard focus.
    Touch screens have no hover, so there they always show. The specificity of
