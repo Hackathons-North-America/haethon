@@ -9,11 +9,14 @@ const HTML_TYPES = new Set(["text/html", "application/xhtml+xml"]);
  * Fetches an HTML page from a URL that came from the database (an event's
  * website), with the same protections as remote images: https only, public
  * addresses only (checked when the socket connects), a few redirects at most,
- * each checked again, a timeout and a size cap. Anything other than HTML is
- * refused.
+ * each checked again, one 8s timeout for the whole read and a size cap.
+ * Anything other than HTML is refused.
  */
 export async function fetchSafeRemotePage(rawUrl: string, maxBytes = 2_000_000) {
   let url = assertSafeRemoteUrl(rawUrl);
+  // One deadline for the whole read, redirects and body included, so a read
+  // can never outlast the cron's time budget by more than this.
+  const signal = AbortSignal.timeout(8000);
 
   for (let redirectCount = 0; redirectCount <= MAX_REDIRECTS; redirectCount += 1) {
     const agent = createSafeRemoteAgent();
@@ -26,7 +29,7 @@ export async function fetchSafeRemotePage(rawUrl: string, maxBytes = 2_000_000) 
           "User-Agent": "Mozilla/5.0 (compatible; HaethonBot/1.0)",
         },
         redirect: "manual",
-        signal: AbortSignal.timeout(8000),
+        signal,
       });
 
       if (response.status >= 300 && response.status < 400) {
