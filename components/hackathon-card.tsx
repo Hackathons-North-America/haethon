@@ -11,6 +11,7 @@ import type { TrackableStatus } from "@/components/hackathon-status-tracker";
 import { useHackathonPanelOpen } from "@/components/hackathon-panel-open";
 import { trackEvent, type HackathonCardAction } from "@/lib/analytics/events";
 import { coverImageAttributes } from "@/lib/hackathons/cover-image";
+import { useCoverTone } from "@/lib/hackathons/cover-tone";
 import { hackathonLogoSrc } from "@/lib/hackathons/logo-hosts";
 import type { HackathonSourceBadge } from "@/lib/hackathons/source-badges";
 import { useTrackStatus } from "@/lib/hackathons/use-track-status";
@@ -475,13 +476,15 @@ function BookmarkCardLogo({ hackathon, preview }: { hackathon: HackathonCardData
    (lazy, async decode, absolutely filling the cover), so the look is the same.
    The page's preload hint is built from the same coverImageAttributes().
 
-   Covers show in black and white, applied here by the browser (CSS
-   `grayscale`) rather than baked into the uploaded files: the filter runs on
-   the GPU, so a full grid turns gray within a frame, and the same file can
-   show in color wherever it isn't on a card (or behind a future toggle).
-   It covers the original too, so a card without thumbnails matches. */
+   Covers show in black and white unless the viewer picked Color on the
+   catalog's Gray / Color switch (see cover-tone.ts). Gray is applied here by
+   the browser (CSS `grayscale`) rather than baked into the uploaded files:
+   the filter runs on the GPU, so a full grid switches within a frame and
+   nothing new downloads. It covers the original too, so a card without
+   thumbnails matches. */
 function CardCoverImage({ hackathon }: { hackathon: HackathonCardData }) {
   const [useOriginal, setUseOriginal] = useState(false);
+  const tone = useCoverTone();
   const cover = coverImageAttributes(hackathon, useOriginal);
 
   if (!cover) {
@@ -495,7 +498,7 @@ function CardCoverImage({ hackathon }: { hackathon: HackathonCardData }) {
     // eslint-disable-next-line @next/next/no-img-element -- see the comment above.
     <img
       alt={`${hackathon.name} cover`}
-      className="absolute inset-0 size-full object-cover grayscale"
+      className={`absolute inset-0 size-full object-cover ${tone === "gray" ? "grayscale" : ""}`}
       decoding="async"
       loading="lazy"
       onError={cover.srcSet ? () => setUseOriginal(true) : undefined}
@@ -754,7 +757,6 @@ export function HackathonCard({
   compact = false,
   cornerAction,
   hackathon,
-  hideCover = false,
   layout = "cover",
   preview = false,
 }: {
@@ -765,9 +767,6 @@ export function HackathonCard({
   /* Optional footer control, such as the pipeline board's remove button. */
   cornerAction?: ReactNode;
   hackathon: HackathonCardData;
-  /* The catalog's Simple view: no cover band at all, picture or wash, so the
-     card starts at the date/name grid. */
-  hideCover?: boolean;
   /* The bookmark page keeps the original compact, square-logo card design. */
   layout?: "cover" | "bookmark";
   preview?: boolean;
@@ -788,7 +787,7 @@ export function HackathonCard({
   const streak = SHOW_CARD_STREAK ? getCardStreak(hackathon.name) : null;
   /* A cover with no image gets a seeded two-bloom wash instead, whatever
      SHOW_CARD_STREAK says: it stands in for the missing picture. */
-  const coverStreak = hideCover || hackathon.image ? null : getCoverWash(hackathon.name);
+  const coverStreak = hackathon.image ? null : getCoverWash(hackathon.name);
   const handleTrackedClick =
     analytics && !preview ? (event: MouseEvent<HTMLElement>) => trackCardClick(event, hackathon, analytics) : undefined;
 
@@ -811,45 +810,43 @@ export function HackathonCard({
           7px is the card's 8px radius less its 1px border, so the top corners
           follow the card's inner edge exactly. The bottom corners stay square
           so the cover meets the divider beneath it flush. */}
-      {hideCover ? null : (
-        <div
-          className={`relative shrink-0 overflow-hidden rounded-t-[7px] ${
-            /* Square, the shape of the thumbnails and of most organizer
-               covers. The pipeline board's compact cards keep a short band so
-               a column of them stays scannable. */
-            compact ? "aspect-[5/2]" : "aspect-square"
-          }`}
-        >
-          {hackathon.image ? (
-            <CardCoverImage hackathon={hackathon} />
-          ) : coverStreak ? (
-            /* No image: a brown-to-color gradient and its grain fill the
-               cover, with the full name set as a title in the top-left corner.
-               The name is aria-hidden because the card's h2 already says it. */
+      <div
+        className={`relative shrink-0 overflow-hidden rounded-t-[7px] ${
+          /* Square, the shape of the thumbnails and of most organizer
+             covers. The pipeline board's compact cards keep a short band so
+             a column of them stays scannable. */
+          compact ? "aspect-[5/2]" : "aspect-square"
+        }`}
+      >
+        {hackathon.image ? (
+          <CardCoverImage hackathon={hackathon} />
+        ) : coverStreak ? (
+          /* No image: a brown-to-color gradient and its grain fill the
+             cover, with the full name set as a title in the top-left corner.
+             The name is aria-hidden because the card's h2 already says it. */
+          <span
+            aria-hidden="true"
+            className="relative block size-full bg-paper"
+            style={{ backgroundImage: coverStreak.wash }}
+          >
             <span
-              aria-hidden="true"
-              className="relative block size-full bg-paper"
-              style={{ backgroundImage: coverStreak.wash }}
+              className="pointer-events-none absolute inset-0 opacity-70 mix-blend-overlay"
+              style={{
+                backgroundImage: STREAK_NOISE_URI,
+                maskImage: coverStreak.mask,
+                WebkitMaskImage: coverStreak.mask,
+              }}
+            />
+            <span
+              className={`absolute left-4 top-4 max-w-[80%] text-left text-[1.6rem] font-semibold leading-[1.05] tracking-[-0.045em] text-[#f3ece1] @[26rem]:left-5 @[26rem]:top-5 @[26rem]:text-[2rem] ${
+                compact ? "line-clamp-2" : "line-clamp-3"
+              }`}
             >
-              <span
-                className="pointer-events-none absolute inset-0 opacity-70 mix-blend-overlay"
-                style={{
-                  backgroundImage: STREAK_NOISE_URI,
-                  maskImage: coverStreak.mask,
-                  WebkitMaskImage: coverStreak.mask,
-                }}
-              />
-              <span
-                className={`absolute left-4 top-4 max-w-[80%] text-left text-[1.6rem] font-semibold leading-[1.05] tracking-[-0.045em] text-[#f3ece1] @[26rem]:left-5 @[26rem]:top-5 @[26rem]:text-[2rem] ${
-                  compact ? "line-clamp-2" : "line-clamp-3"
-                }`}
-              >
-                {hackathon.name}
-              </span>
+              {hackathon.name}
             </span>
-          ) : null}
-        </div>
-      )}
+          </span>
+        ) : null}
+      </div>
 
       {/* The tinted wash (when SHOW_CARD_STREAK is on) is the body's own
           background so it paints under the text; only the grain rides above
@@ -857,13 +854,9 @@ export function HackathonCard({
           cover so it spans the card's full width. A
           shade darker than the card's other lines so it reads as the main
           divide. Like every inner line it is a spotlight rule laid over a
-          transparent border, so layout keeps the border's 1px. With the cover
-          hidden there is nothing to divide, so the rule goes too and the
-          card's own outline is the top edge. */}
+          transparent border, so layout keeps the border's 1px. */}
       <div
-        className={`relative flex min-w-0 flex-1 flex-col ${
-          hideCover ? "" : "border-t border-transparent"
-        }`}
+        className="relative flex min-w-0 flex-1 flex-col border-t border-transparent"
         style={streak ? { backgroundImage: streak.wash } : undefined}
       >
         {streak ? (
@@ -877,13 +870,11 @@ export function HackathonCard({
             }}
           />
         ) : null}
-        {hideCover ? null : (
-          <span
-            aria-hidden="true"
-            className="card-spotlight-rule pointer-events-none absolute inset-x-0 -top-px h-px"
-            data-card-rule="strong"
-          />
-        )}
+        <span
+          aria-hidden="true"
+          className="card-spotlight-rule pointer-events-none absolute inset-x-0 -top-px h-px"
+          data-card-rule="strong"
+        />
         <div
           className={`flex min-w-0 flex-1 flex-col px-5 pb-4 pt-9 @[26rem]:px-7 @[26rem]:pt-10.5 ${
             compact ? "min-h-48" : "min-h-72"

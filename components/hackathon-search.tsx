@@ -1,7 +1,7 @@
 "use client";
 
 import dynamic from "next/dynamic";
-import { Fragment, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import {
   Archive,
@@ -23,8 +23,7 @@ import { WatercolorBackdrop } from "@/components/watercolor-backdrop";
 import { trackEvent } from "@/lib/analytics/events";
 import type { SearchBarElement, SearchTrigger } from "@/lib/analytics/events";
 import type { GeoPoint } from "@/lib/geo";
-import { readStoredCardView, subscribeToCardView, writeStoredCardView } from "@/lib/hackathons/card-view";
-import type { CardView } from "@/lib/hackathons/card-view";
+import { setCoverTone, useCoverTone, type CoverTone } from "@/lib/hackathons/cover-tone";
 import {
   fillCardsFromSnapshot,
   loadCatalogDescriptions,
@@ -219,26 +218,24 @@ const SegmentPill = dynamic(
   { ssr: false }
 );
 
-const cardViewOptions: { label: string; value: CardView }[] = [
-  { label: "Full", value: "full" },
-  { label: "Simple", value: "simple" },
+const coverToneOptions: { label: string; value: CoverTone }[] = [
+  { label: "Gray", value: "gray" },
+  { label: "Color", value: "color" },
 ];
 
-/* The static page has no stored choice to read, so it renders Full and the
-   browser's saved view takes over during hydration. */
-function getServerCardView(): CardView {
-  return "full";
-}
+/* Gray / Color beside the grid's heading: whether card covers show in black
+   and white or full color. The choice is remembered per browser and every
+   card surface follows it (see cover-tone.ts). */
+function CoverToneToggle() {
+  const value = useCoverTone();
 
-/* Full / Simple beside the grid's heading: Simple hides every card's cover. */
-function CardViewToggle({ onChange, value }: { onChange: (next: CardView) => void; value: CardView }) {
   return (
     <div
-      aria-label="Card view"
+      aria-label="Cover colors"
       className="inline-flex shrink-0 rounded-full p-0.5"
       role="group"
     >
-      {cardViewOptions.map((option) => {
+      {coverToneOptions.map((option) => {
         const active = option.value === value;
 
         return (
@@ -248,7 +245,7 @@ function CardViewToggle({ onChange, value }: { onChange: (next: CardView) => voi
               active ? "bg-ink text-paper" : "text-ink/55 hover:text-ink"
             }`}
             key={option.value}
-            onClick={() => onChange(option.value)}
+            onClick={() => setCoverTone(option.value)}
             type="button"
           >
             {option.label}
@@ -660,12 +657,11 @@ export function HackathonSearch({
     }),
     []
   );
-  const cardView = useSyncExternalStore(subscribeToCardView, readStoredCardView, getServerCardView);
   const renderCardNode = (hackathon: HackathonCardData, analytics: HackathonCardAnalytics) =>
     renderCard ? (
       renderCard(hackathon, cardHelpers)
     ) : (
-      <HackathonCard analytics={analytics} hackathon={hackathon} hideCover={cardView === "simple"} />
+      <HackathonCard analytics={analytics} hackathon={hackathon} />
     );
 
   const selectedDateLabel = datePeriodOptions.find((option) => option.value === datePeriod)?.label ?? "Any date";
@@ -1598,7 +1594,7 @@ export function HackathonSearch({
             <h1 className="font-serif text-[19.5px] font-semibold tracking-[-0.02em] text-ink sm:text-[23.4px]">
               Upcoming hackathons
             </h1>
-            <CardViewToggle onChange={writeStoredCardView} value={cardView} />
+            <CoverToneToggle />
           </div>
 
           {!activeFilters && originCountryCode && sort === "soonest" ? (
