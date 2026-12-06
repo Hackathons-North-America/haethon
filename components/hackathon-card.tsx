@@ -5,7 +5,6 @@ import Image from "next/image";
 import { ArrowUpRight, Check, Eye } from "lucide-react";
 
 import { DiscordGlyph } from "@/components/discord-glyph";
-import { HackathonVoteControl } from "@/components/hackathon-vote-control";
 import { IntentPrefetchLink } from "@/components/intent-prefetch-link";
 import type { TrackableStatus } from "@/components/hackathon-status-tracker";
 import { useHackathonPanelOpen } from "@/components/hackathon-panel-open";
@@ -15,7 +14,7 @@ import { useCoverTone } from "@/lib/hackathons/cover-tone";
 import { hackathonLogoSrc } from "@/lib/hackathons/logo-hosts";
 import type { HackathonSourceBadge } from "@/lib/hackathons/source-badges";
 import { useTrackStatus } from "@/lib/hackathons/use-track-status";
-import { isVotingClosed, type VoteValue } from "@/lib/hackathons/vote-state";
+import type { VoteValue } from "@/lib/hackathons/vote-state";
 import { STREAK_NOISE_URI } from "@/lib/streak-wash";
 
 export type HackathonCardData = {
@@ -60,8 +59,8 @@ export type HackathonCardData = {
   /** The signed-in user's pipeline stage for this hackathon (null/undefined
       when it isn't on their My Hackathons board). */
   trackedStatus?: string | null;
-  /** Live vote totals and the viewer's own vote. Cards render the vote
-      control only when these are present (catalog, board, detail). */
+  /** Live vote totals and the viewer's own vote. Cards don't show them; the
+      catalog's "Votes" sort ranks by the totals. */
   upvotes?: number;
   downvotes?: number;
   viewerVote?: VoteValue | null;
@@ -149,14 +148,12 @@ const cardActions = new Set<string>([
   "open_details",
   "more_info",
   "track_stage",
-  "vote",
 ] satisfies HackathonCardAction[]);
 
 /* One handler on the card reports clicks on any of its controls, each marked
-   with data-card-action (the vote arrows mark themselves the same way in
-   HackathonVoteControl). It runs in the capture phase, before the control's
+   with data-card-action. It runs in the capture phase, before the control's
    own handler, so aria-pressed still says what was selected before the
-   click: a click on the pressed stage or arrow is an undo. */
+   click: a click on the pressed stage is an undo. */
 function trackCardClick(
   event: MouseEvent<HTMLElement>,
   hackathon: HackathonCardData,
@@ -190,7 +187,6 @@ function trackCardClick(
     section: analytics.section,
     source: hackathon.source?.label ?? null,
     ...(action === "track_stage" ? { stage: value, removed } : {}),
-    ...(action === "vote" ? { vote: value === "down" ? ("down" as const) : ("up" as const), removed } : {}),
   });
 }
 
@@ -635,7 +631,7 @@ function CardMoreInfoLink({ hackathon, preview }: { hackathon: HackathonCardData
           </span>
         </span>
       </span>
-      {/* Matches the vote arrows' 28px hit box and 18px glyph, one stroke heavier. */}
+      {/* A 28px hit box around an 18px glyph. */}
       <span className="grid size-7 shrink-0 place-items-center">
         <ArrowUpRight aria-hidden="true" className="size-[18px]" strokeWidth={2.5} />
       </span>
@@ -705,34 +701,6 @@ function CardStretchedLink({ hackathon, preview }: { hackathon: HackathonCardDat
       href={`/hackathons/${hackathon.slug}`}
       replace={panelOpen}
       scroll={false}
-    />
-  );
-}
-
-/* The cover's ▲ score ▼ chip. Only rendered when the card was loaded with vote
-   data, so admin and marketing previews built from bare payloads skip it.
-   Ended events keep their final score but no longer take votes. */
-function CardVotes({ hackathon, preview }: { hackathon: HackathonCardData; preview: boolean }) {
-  if (hackathon.upvotes === undefined) {
-    return null;
-  }
-
-  return (
-    <HackathonVoteControl
-      closed={Boolean(hackathon.isPast) || isVotingClosed(hackathon.endsAt)}
-      /* The control seeds its own state from these once. On the catalog page
-         they change after mount, when the viewer's vote and live totals
-         replace the static snapshot's, so a new set gets a fresh control; it
-         still prefers any vote the viewer has confirmed since. */
-      key={`${hackathon.upvotes}:${hackathon.downvotes ?? 0}:${hackathon.viewerVote ?? 0}`}
-      hackathonId={hackathon.id}
-      hackathonName={hackathon.name}
-      initialState={{
-        upvotes: hackathon.upvotes,
-        downvotes: hackathon.downvotes ?? 0,
-        viewerVote: hackathon.viewerVote ?? null,
-      }}
-      preview={preview}
     />
   );
 }
@@ -830,11 +798,10 @@ function BookmarkPageCard({
         </div>
       </div>
 
-      {cornerAction || hackathon.upvotes !== undefined ? (
+      {cornerAction ? (
         <div className="relative z-10 mt-auto pt-3 text-base leading-6">
-          <div className="flex items-center justify-between gap-2">
-            <CardVotes hackathon={hackathon} preview={preview} />
-            {cornerAction ? <div className="relative z-20 ml-auto shrink-0">{cornerAction}</div> : null}
+          <div className="flex items-center justify-end gap-2">
+            <div className="relative z-20 shrink-0">{cornerAction}</div>
           </div>
         </div>
       ) : null}
@@ -876,7 +843,6 @@ export function HackathonCard({
   const locationLine = [countryDisplay?.label, hackathon.location].filter(Boolean).join(", ");
   /* A cover with no image gets a seeded brown-to-color wash instead. */
   const coverWash = hackathon.image ? null : getCoverWash(hackathon.name);
-  const hasVotes = hackathon.upvotes !== undefined;
   const hasCornerControls = Boolean(hackathon.slug) || Boolean(cornerAction);
   /* Previews (landing demo, admin) show every control at once: nobody hovers
      the demo, and admins should see the whole card. */
@@ -886,7 +852,7 @@ export function HackathonCard({
 
   /* Laid out like a gallery listing: the cover on its own, then the name with
      the date to its right, and the location and blurb under it in small mono.
-     No box around it. The tracking stages, votes and More info sit on the
+     No box around it. The tracking stages and More info sit on the
      cover as chips (see coverChipClassName). */
   return (
     <article
@@ -954,12 +920,6 @@ export function HackathonCard({
                 Past edition
               </span>
             ) : null}
-          </div>
-        ) : null}
-
-        {hasVotes ? (
-          <div className={`absolute right-3 top-3 z-20 px-0.5 @[26rem]:right-4 @[26rem]:top-4 ${coverChipClassName} ${reveal}`}>
-            <CardVotes hackathon={hackathon} preview={preview} />
           </div>
         ) : null}
 

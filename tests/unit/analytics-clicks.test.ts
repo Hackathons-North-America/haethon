@@ -149,11 +149,10 @@ describe("HackathonCard click tracking", () => {
     ]);
   });
 
-  it("reports which vote arrow was clicked", () => {
+  it("shows no vote arrows, even when the card has vote totals", () => {
     renderCard();
-    click('[data-card-action="vote"][data-card-value="down"]');
 
-    expect(cardClicks()).toEqual([{ ...base, action: "vote", vote: "down", removed: false }]);
+    expect(container.querySelector('button[aria-label^="Upvote"], button[aria-label^="Downvote"]')).toBeNull();
   });
 
   it("reports More info separately from the card link", () => {

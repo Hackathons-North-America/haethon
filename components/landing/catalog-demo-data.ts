@@ -7,15 +7,11 @@ import type { RegionPresetId } from "@/lib/hackathons/region-presets";
    and stays fully static, and a pick stays in the demo after its event ends.
    The flip side is that nothing here updates on its own: to change the
    lineup or refresh a card, copy the new values from the catalog file
-   (/api/hackathons/catalog, plus /descriptions and /votes).
-
-   The vote totals are made up for the demo (the real ones were all 0): random
-   picks between 1,000 and 4,000, except the card the cursor upvotes, which
-   sits at 2,349 so its click visibly ticks the score from 2.3k to 2.4k.
+   (/api/hackathons/catalog, plus /descriptions).
 
    `cards` is the unfiltered grid; `region` is what the demo cursor's click on
-   that region tab shows. The cursor upvotes the first region card. Both lists
-   are in date order, as the real catalog sorts them. */
+   that region tab shows. Both lists are in date order, as the real catalog
+   sorts them. */
 export type LandingDemoData = {
   cards: HackathonCardData[];
   region: { id: RegionPresetId; cards: HackathonCardData[] };
@@ -38,8 +34,6 @@ const awsMspAiHackathon: HackathonCardData = {
     label: "Devpost",
   },
   description: "Build the AI-First MSP: Run smarter, Deliver more",
-  upvotes: 2489,
-  downvotes: 0,
 };
 
 const redditSGameOfTheDayHackathon: HackathonCardData = {
@@ -59,8 +53,6 @@ const redditSGameOfTheDayHackathon: HackathonCardData = {
     label: "Devpost",
   },
   description: "Join Reddit to build incredible daily games!",
-  upvotes: 1087,
-  downvotes: 0,
 };
 
 const cloud9XJetbrainsSkySTheLimitHackathon2026: HackathonCardData = {
@@ -80,8 +72,6 @@ const cloud9XJetbrainsSkySTheLimitHackathon2026: HackathonCardData = {
     label: "Devpost",
   },
   description: "Scout smarter. Draft sharper. Build with JetBrains.",
-  upvotes: 2237,
-  downvotes: 0,
 };
 
 const grokBotHackathonTorontoNovember: HackathonCardData = {
@@ -102,8 +92,6 @@ const grokBotHackathonTorontoNovember: HackathonCardData = {
     label: "Luma",
   },
   description: "The monthly Grok Bot meetup will feature two speakers, practical ways to automate everyday tasks, a hands-on hackathon, demos, and Q&A, with dinner and drinks provided. Hosted by Neerav and Jia with a volunteer team, the event will also offer Cursor credits; attendees should bring a laptop.",
-  upvotes: 2349,
-  downvotes: 0,
 };
 
 const grokBotBostonHackathon: HackathonCardData = {
@@ -124,8 +112,6 @@ const grokBotBostonHackathon: HackathonCardData = {
     label: "Cerebral Valley",
   },
   description: "Builders, engineers, designers, and construction professionals will develop AI agents to help Massachusetts public owners manage school and bridge projects, using real datasets and challenges. The top solutions will be presented to the agencies responsible for these critical infrastructure assets.",
-  upvotes: 2102,
-  downvotes: 0,
 };
 
 const agentsApisHackathonPostmanXAnthropic: HackathonCardData = {
@@ -146,8 +132,6 @@ const agentsApisHackathonPostmanXAnthropic: HackathonCardData = {
     label: "Cerebral Valley",
   },
   description: "Anthropic and Postman will host a one-day hackathon where AI engineers, technical founders, and product teams build production-ready agents using Claude Code and Postman’s AI developer tools. Participants will get mentorship from company engineers, demo their work, and compete for $18,000 in cash prizes and Postman Team plans.",
-  upvotes: 2679,
-  downvotes: 0,
 };
 
 const hackaiTorontoStanhq: HackathonCardData = {
@@ -168,8 +152,6 @@ const hackaiTorontoStanhq: HackathonCardData = {
     label: "Luma",
   },
   description: "HackAI by Stan will bring 60 builders together for a weekend of hands-on AI innovation, challenging participants to create tools that help people reach new communities through existing connections. Attendees of all skill levels, ages 17+, will compete for $23,000 CAD in prizes, receive AI credits and all-weekend food and drinks, and may access hiring opportunities.",
-  upvotes: 1707,
-  downvotes: 0,
 };
 
 const hackCanada2027: HackathonCardData = {
@@ -190,8 +172,6 @@ const hackCanada2027: HackathonCardData = {
     label: "MLH",
   },
   description: "Hack Canada 2027 is a hackathon in Toronto.",
-  upvotes: 3331,
-  downvotes: 0,
 };
 
 const deltahacks: HackathonCardData = {
@@ -212,8 +192,6 @@ const deltahacks: HackathonCardData = {
     label: "MLH",
   },
   description: "DeltaHacks is your chance to learn directly from leading figures in tech. Here are just a few of the past keynote speakers we’ve invited to speak: Swipe, drag, or use the left and right arrow keys to change speakers.",
-  upvotes: 3224,
-  downvotes: 0,
 };
 
 const uofthacks: HackathonCardData = {
@@ -234,8 +212,6 @@ const uofthacks: HackathonCardData = {
     label: "MLH",
   },
   description: "UofTHacks is a hackathon in Toronto.",
-  upvotes: 1973,
-  downvotes: 0,
 };
 
 const nwhacks: HackathonCardData = {
@@ -256,8 +232,6 @@ const nwhacks: HackathonCardData = {
     label: "MLH",
   },
   description: "Western Canada's Premier 24-Hour Hackathon",
-  upvotes: 3652,
-  downvotes: 0,
 };
 
 export const LANDING_DEMO = {
