@@ -15,7 +15,7 @@ describe("coverImageAttributes", () => {
   it("offers both thumbnails as a srcset, with the small one as src", () => {
     expect(coverImageAttributes({ id: "h1", image: ORIGINAL, imageThumbSmall: SMALL, imageThumbLarge: LARGE })).toEqual({
       src: SMALL,
-      srcSet: `${SMALL} 640w, ${LARGE} 1280w`,
+      srcSet: `${SMALL} 600w, ${LARGE} 1200w`,
       sizes: COVER_IMAGE_SIZES,
     });
   });

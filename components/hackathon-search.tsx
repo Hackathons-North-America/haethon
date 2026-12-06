@@ -266,13 +266,13 @@ function CatalogSkeleton() {
     <div
       aria-busy="true"
       aria-label="Loading hackathons"
-      className="grid grid-cols-1 gap-x-8 gap-y-14 sm:grid-cols-2 min-[90rem]:grid-cols-3"
+      className="grid grid-cols-1 gap-x-8 gap-y-14 sm:grid-cols-2 min-[80rem]:grid-cols-4"
       role="status"
     >
-      {Array.from({ length: 6 }, (_, index) => (
+      {Array.from({ length: 8 }, (_, index) => (
         <div
           aria-hidden="true"
-          className="h-[21rem] rounded-[7px] border border-ink/10 bg-ink/[0.04] motion-safe:animate-pulse"
+          className="h-[40rem] rounded-[7px] border border-ink/10 bg-ink/[0.04] motion-safe:animate-pulse"
           key={index}
         />
       ))}
@@ -665,7 +665,7 @@ export function HackathonSearch({
     renderCard ? (
       renderCard(hackathon, cardHelpers)
     ) : (
-      <HackathonCard analytics={analytics} hackathon={hackathon} hideCover={cardView === "simple"} showSource />
+      <HackathonCard analytics={analytics} hackathon={hackathon} hideCover={cardView === "simple"} />
     );
 
   const selectedDateLabel = datePeriodOptions.find((option) => option.value === datePeriod)?.label ?? "Any date";
@@ -1589,9 +1589,11 @@ export function HackathonSearch({
       <section className="px-5 pb-16 pt-30 sm:px-8 sm:pb-20 lg:px-12" data-catalog-results>
         {/* The inset is the space the cards gave up when the column gap went from 64px
             to 32px: one 32px gap per column boundary, split across both sides
-            (2 cols → 16px a side, 3 cols → 32px a side). Card widths stay the
-            same as with a 64px gap; the grid just sits closer to center. */}
-        <div className="mx-auto max-w-[1800px] sm:px-4 min-[90rem]:px-8">
+            (2 cols → 16px a side). From 80rem the grid has four columns, so
+            every MacBook's default resolution fits four cards a row; it keeps
+            the 32px inset there rather than growing it, so the narrower cards
+            keep their width. */}
+        <div className="mx-auto max-w-[1800px] sm:px-4 min-[80rem]:px-8">
           <div className="mb-7 flex flex-wrap items-center gap-x-4 gap-y-2">
             <h1 className="font-serif text-[19.5px] font-semibold tracking-[-0.02em] text-ink sm:text-[23.4px]">
               Upcoming hackathons
@@ -1632,7 +1634,7 @@ export function HackathonSearch({
           ) : filteredHackathons.length ? (
             <>
               {upcomingHackathons.length ? (
-                <div className="grid grid-cols-1 gap-x-8 gap-y-14 sm:grid-cols-2 min-[90rem]:grid-cols-3">
+                <div className="grid grid-cols-1 gap-x-8 gap-y-14 sm:grid-cols-2 min-[80rem]:grid-cols-4">
                   {upcomingHackathons.map((hackathon, index) => (
                     <Fragment key={hackathon.id}>
                       {renderCardNode(hackathon, { position: index + 1, section: "upcoming" })}
@@ -1655,7 +1657,7 @@ export function HackathonSearch({
                     </span>
                     <span aria-hidden="true" className="h-px flex-1 bg-ink/15" />
                   </summary>
-                  <div className="mt-6 grid grid-cols-1 gap-x-8 gap-y-14 sm:grid-cols-2 min-[90rem]:grid-cols-3">
+                  <div className="mt-6 grid grid-cols-1 gap-x-8 gap-y-14 sm:grid-cols-2 min-[80rem]:grid-cols-4">
                     {pastHackathons.map((hackathon, index) => (
                       <Fragment key={hackathon.id}>
                         {renderCardNode(hackathon, { position: index + 1, section: "archived" })}

@@ -476,7 +476,7 @@ export function CatalogDemo({ data }: { data: LandingDemoData }) {
                         key={card.id}
                         style={{ animationDelay: `${index * 70}ms` }}
                       >
-                        <HackathonCard hackathon={card} preview showSource />
+                        <HackathonCard hackathon={card} preview />
                       </div>
                     ))}
                   </div>

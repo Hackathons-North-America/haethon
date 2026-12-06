@@ -134,8 +134,8 @@ describe("cover thumbnails", () => {
     const row = await thumbs(hackathonId);
 
     expect(row.imageUrl).toBe(COVER_A);
-    expect(row.small).toMatch(/^https:\/\/testapp\.ufs\.sh\/f\/\d+-cover-.+-640x320\.webp$/);
-    expect(row.large).toMatch(/-1280x640\.webp$/);
+    expect(row.small).toMatch(/^https:\/\/testapp\.ufs\.sh\/f\/\d+-cover-.+-600x600\.webp$/);
+    expect(row.large).toMatch(/-1200x1200\.webp$/);
 
     const { cards } = await getPublicHackathonCatalog({ limit: 10, sort: "soonest" });
     expect(cards.find((card) => card.id === hackathonId)).toMatchObject({

@@ -29,7 +29,7 @@ export type RenderedCoverThumbnails =
   | { status: "skipped"; reason: "animated" | "not-smaller" };
 
 /**
- * Cuts the two 2:1 WebP thumbnails from an image's bytes. `fit: cover` with
+ * Cuts the two square WebP thumbnails from an image's bytes. `fit: cover` with
  * the centre position is the same crop the card's `object-cover` applies to
  * the original, so the card looks the same either way.
  *

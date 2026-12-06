@@ -168,7 +168,7 @@ export const hackathons = pgTable(
     shortDescription: text("short_description"),
     websiteUrl: text("website_url"),
     imageUrl: text("image_url"),
-    /* Resized 2:1 WebP copies of imageUrl (640x320 and 1280x640) hosted on
+    /* Resized square WebP copies of imageUrl (600x600 and 1200x1200) hosted on
        UploadThing, made in the background whenever the image is set or
        changed (lib/hackathons/cover-thumbnails.ts). Both are set together or
        both null; null means "show the original". Cleared in the same write
