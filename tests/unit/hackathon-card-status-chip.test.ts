@@ -84,3 +84,17 @@ describe("cover card status chip", () => {
     expect(container.querySelector('[data-card-action="track_stage"]')).toBeNull();
   });
 });
+
+describe("cover card location line", () => {
+  it("reads city, region, then the two-letter country code", () => {
+    render({ ...CARD, country: "Canada", countryCode: null, location: "Toronto, Ontario" });
+
+    expect(container.querySelector("p[title]")?.textContent).toBe("Toronto, Ontario, CA");
+  });
+
+  it("uses the stored code when the card has one", () => {
+    render({ ...CARD, country: "United States", countryCode: "US", location: "New York City, New York" });
+
+    expect(container.querySelector("p[title]")?.textContent).toBe("New York City, New York, US");
+  });
+});

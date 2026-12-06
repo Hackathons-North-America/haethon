@@ -9,6 +9,7 @@ import { IntentPrefetchLink } from "@/components/intent-prefetch-link";
 import type { TrackableStatus } from "@/components/hackathon-status-tracker";
 import { useHackathonPanelOpen } from "@/components/hackathon-panel-open";
 import { trackEvent, type HackathonCardAction } from "@/lib/analytics/events";
+import { countryCodeLabel } from "@/lib/hackathons/country-code";
 import { coverImageAttributes } from "@/lib/hackathons/cover-image";
 import { useCoverTone } from "@/lib/hackathons/cover-tone";
 import { hackathonLogoSrc } from "@/lib/hackathons/logo-hosts";
@@ -70,32 +71,26 @@ export type HackathonCardData = {
   websiteUrl?: string | null;
 };
 
-/* Only Canada and the United States get flag-colored treatment; every other
-   country renders in the line's default ink color. */
-function getCountryDisplay(country: string): {
-  label: string;
-  textClass: string;
-  underlineClass: string;
-} {
-  const key = country.trim().toLowerCase();
-
-  if (key === "united states" || key === "united states of america" || key === "usa") {
-    return {
-      label: "United States",
-      textClass: "text-[#5A6CFF] dark:text-[#8f9bff]",
-      underlineClass: "underline decoration-[#5A6CFF] underline-offset-2 dark:decoration-[#8f9bff]",
-    };
+/* Only Canada and the United States get flag-colored treatment (an
+   underline on the bookmark card's country code); every other country renders
+   in the line's default ink color. */
+function countryUnderlineClass(code: string | null) {
+  if (code === "US") {
+    return "underline decoration-[#5A6CFF] underline-offset-2 dark:decoration-[#8f9bff]";
   }
 
-  if (key === "canada") {
-    return {
-      label: "Canada",
-      textClass: "text-[#D9043D] dark:text-[#ff5c84]",
-      underlineClass: "underline decoration-[#D9043D] underline-offset-2 dark:decoration-[#ff5c84]",
-    };
+  if (code === "CA") {
+    return "underline decoration-[#D9043D] underline-offset-2 dark:decoration-[#ff5c84]";
   }
 
-  return { label: country.trim(), textClass: "", underlineClass: "" };
+  return "";
+}
+
+/* "City, State, US": the locality first, then the two-letter country code
+   (see countryCodeLabel). Online events have no country and read "Online". */
+function cardLocationLine(hackathon: HackathonCardData) {
+  const code = countryCodeLabel(hackathon.country, hackathon.countryCode);
+  return { code, line: [hackathon.location, code].filter(Boolean).join(", ") };
 }
 
 function getInitials(name: string) {
@@ -726,8 +721,7 @@ function BookmarkPageCard({
   preview: boolean;
 }) {
   const panelOpen = useHackathonPanelOpen();
-  const countryDisplay = hackathon.country ? getCountryDisplay(hackathon.country) : null;
-  const location = [countryDisplay?.label, hackathon.location].filter(Boolean).join(", ");
+  const { code: countryCode, line: location } = cardLocationLine(hackathon);
 
   return (
     <article
@@ -769,13 +763,13 @@ function BookmarkPageCard({
             <p className="mt-2 text-[15px] leading-5 text-ink/55">{hackathon.date}</p>
           )}
           <p className="mt-1 truncate text-[15px] leading-5 text-ink/55" title={location}>
-            {countryDisplay ? (
+            {hackathon.location}
+            {countryCode ? (
               <>
-                <span className={countryDisplay.underlineClass}>{countryDisplay.label}</span>
-                {", "}
+                {hackathon.location ? ", " : null}
+                <span className={countryUnderlineClass(countryCode)}>{countryCode}</span>
               </>
             ) : null}
-            {hackathon.location}
           </p>
 
           {hackathon.beginnerFriendly ||
@@ -880,8 +874,7 @@ function CoverCard({
     hackathonName: hackathon.name,
   });
   const date = cardDateParts(hackathon);
-  const countryDisplay = hackathon.country ? getCountryDisplay(hackathon.country) : null;
-  const locationLine = [countryDisplay?.label, hackathon.location].filter(Boolean).join(", ");
+  const locationLine = cardLocationLine(hackathon).line;
   /* A cover with no image gets a seeded brown-to-color wash instead. */
   const coverWash = hackathon.image ? null : getCoverWash(hackathon.name);
   const hasCornerControls = Boolean(hackathon.slug) || Boolean(cornerAction);
