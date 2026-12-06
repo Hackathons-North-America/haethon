@@ -8,6 +8,7 @@ import {
   importEventPayload,
   importKeysOf,
   isImportCardPayload,
+  isImportVia,
   toImportCardView,
   type ImportCardView,
   type ImportVia,
@@ -178,7 +179,7 @@ export async function updateImportCard(input: { event: Record<string, unknown>; 
   const [updated] = await db
     .update(hackathonSubmissions)
     .set({
-      payload: importCardPayload(input.event, { edited: true, via: via === "scraper" || via === "upload" ? via : null }),
+      payload: importCardPayload(input.event, { edited: true, via: isImportVia(via) ? via : null }),
       ...cardColumns(input.event, card),
       matchedHackathonId: null,
       duplicateScore: "0.00",

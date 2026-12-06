@@ -380,16 +380,37 @@ core environment variables as a normal local run.
 
 ## Scheduled jobs
 
-Vercel Cron reads [`vercel.json`](vercel.json) and calls two authenticated
+Vercel Cron reads [`vercel.json`](vercel.json) and calls these authenticated
 routes:
 
 | Route | Schedule (UTC) | Responsibility |
 | --- | --- | --- |
 | `/api/cron/sync-discord` | Daily at 12:08 | Rename, sort and archive approved Discord channels; post waiting reviews |
 | `/api/cron/cleanup-hackathons` | Daily at 12:12 | Perform stale-event housekeeping |
+| `/api/cron/discord-reminders` | Daily at 15:00 | Send Discord event reminders |
+| `/api/cron/watch-recurring-hackathons` | Mondays at 13:00 | Queue the next edition of recurring series whose website changed |
 
 Vercel automatically supplies `Authorization: Bearer $CRON_SECRET` to configured
 cron requests. Manual requests must include the same header.
+
+### Recurring hackathons
+
+Series marked **Repeats yearly** on `/admin/hackathons` often disappear from
+the feeds the scraper reads once their edition is over, and announce the next
+one only on their own website. Each Monday the website of every such series
+whose latest edition has ended is read, reduced to its visible text (plus its
+title, preview descriptions and final URL after redirects) and hashed into
+`hackathon_series_watches`.
+
+- For three months after an edition ends, a changed page only replaces the
+  stored hash: post-event photos and winners are not a new edition.
+- After that, a changed hash puts the next edition on `/admin/import` (and in
+  the Discord review channel): last edition's details, the name's year moved
+  forward, and its dates moved forward 52 weeks so they fall on the same
+  weekday. The card says the dates are estimated; fix them before approving.
+- While that card waits, the series is not read. After a "no", the series is
+  watched again from the new hash, so a later change raises a new card.
+- A series with an edition that has not ended yet is not read.
 
 ### Scraper import
 
