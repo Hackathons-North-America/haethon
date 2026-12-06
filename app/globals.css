@@ -152,27 +152,3 @@ html[data-catalog-url="filtered"] [data-catalog-results] {
   visibility: hidden;
 }
 
-/* Hackathon cover cards (HackathonCard). The tracking stages and More
-   info sit on the cover as chips that stay out of the way: on devices that can
-   hover they are hidden until the card is hovered or holds keyboard focus.
-   Touch screens have no hover, so there they always show. The specificity of
-   the card selectors beats the resting rule whatever order they load in. */
-@layer components {
-  @media (hover: hover) {
-    .card-overlay-reveal {
-      opacity: 0;
-      transition: opacity 200ms ease-out;
-    }
-
-    .hackathon-cover-card:hover .card-overlay-reveal,
-    .hackathon-cover-card:has(:focus-visible) .card-overlay-reveal {
-      opacity: 1;
-    }
-  }
-
-  @media (prefers-reduced-motion: reduce) {
-    .card-overlay-reveal {
-      transition: none;
-    }
-  }
-}

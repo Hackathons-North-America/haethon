@@ -138,10 +138,15 @@ describe("HackathonCard click tracking", () => {
     expect(cardClicks()).toEqual([{ ...base, action: "open_website" }]);
   });
 
-  it("reports a stage pick, and clicking it again as removing it", () => {
+  it("reports a stage pick, and Clear as removing it", () => {
     renderCard();
+    click("[data-card-status] > button");
     click('[data-card-action="track_stage"][data-card-value="applied"]');
-    click('[data-card-action="track_stage"][data-card-value="applied"]');
+    click("[data-card-status] > button");
+    // Picking the stage that's already chosen only closes the menu.
+    click('[data-card-value="applied"][aria-pressed="true"]');
+    click("[data-card-status] > button");
+    click("[data-card-removed]");
 
     expect(cardClicks()).toEqual([
       { ...base, action: "track_stage", stage: "applied", removed: false },
@@ -153,13 +158,6 @@ describe("HackathonCard click tracking", () => {
     renderCard();
 
     expect(container.querySelector('button[aria-label^="Upvote"], button[aria-label^="Downvote"]')).toBeNull();
-  });
-
-  it("reports More info separately from the card link", () => {
-    renderCard();
-    click('[data-card-action="more_info"] span');
-
-    expect(cardClicks()).toEqual([{ ...base, action: "more_info" }]);
   });
 
   it("ignores clicks that land on no control", () => {
