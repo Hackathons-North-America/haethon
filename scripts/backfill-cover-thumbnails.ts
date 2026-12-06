@@ -1,5 +1,5 @@
 /**
- * Makes the 640x320 and 1280x640 WebP cover thumbnails (uploaded to
+ * Makes the 600x600 and 1200x1200 WebP cover thumbnails (uploaded to
  * UploadThing) for hackathons that have an image but no thumbnails yet. Run
  * once after migration 0041; safe to re-run, since rows that already have
  * thumbnails are skipped. See lib/hackathons/cover-thumbnails-backfill.ts.

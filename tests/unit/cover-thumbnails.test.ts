@@ -56,7 +56,7 @@ async function animatedGif() {
 }
 
 describe("renderCoverThumbnails", () => {
-  it("makes a 640x320 and a 1280x640 WebP from a large original", async () => {
+  it("makes a 600x600 and a 1200x1200 WebP from a large original", async () => {
     const original = await noiseImage(1600, 900);
     const result = await renderCoverThumbnails(original);
 
@@ -64,19 +64,19 @@ describe("renderCoverThumbnails", () => {
     if (result.status !== "rendered") return;
 
     const [small, large] = await Promise.all([sharp(result.small).metadata(), sharp(result.large).metadata()]);
-    expect([small.format, small.width, small.height]).toEqual(["webp", 640, 320]);
-    expect([large.format, large.width, large.height]).toEqual(["webp", 1280, 640]);
+    expect([small.format, small.width, small.height]).toEqual(["webp", 600, 600]);
+    expect([large.format, large.width, large.height]).toEqual(["webp", 1200, 1200]);
     expect(result.large.byteLength).toBeLessThan(original.byteLength);
   });
 
-  it("crops a portrait original to 2:1 rather than letterboxing it", async () => {
+  it("crops a portrait original to a square rather than letterboxing it", async () => {
     const result = await renderCoverThumbnails(await noiseImage(900, 1600, "jpeg"));
 
     expect(result.status).toBe("rendered");
     if (result.status !== "rendered") return;
 
     const small = await sharp(result.small).metadata();
-    expect([small.width, small.height]).toEqual([640, 320]);
+    expect([small.width, small.height]).toEqual([600, 600]);
   });
 
   it("keeps an animated original, which a thumbnail would freeze", async () => {
@@ -114,8 +114,8 @@ describe("generateCoverThumbnails", () => {
     expect(result).toEqual({ status: "stored", small: "https://app.ufs.sh/f/small", large: "https://app.ufs.sh/f/large" });
     expect(fetchVerifiedImage).not.toHaveBeenCalled();
     expect(vi.mocked(uploadCoverThumbnailFiles).mock.calls[0][0].map((file) => file.name)).toEqual([
-      "cover-h1-640x320.webp",
-      "cover-h1-1280x640.webp",
+      "cover-h1-600x600.webp",
+      "cover-h1-1200x1200.webp",
     ]);
     expect(dbState.sets).toEqual([
       { imageThumbSmallUrl: "https://app.ufs.sh/f/small", imageThumbLargeUrl: "https://app.ufs.sh/f/large" },

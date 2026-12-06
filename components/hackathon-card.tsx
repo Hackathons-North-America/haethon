@@ -11,6 +11,7 @@ import type { TrackableStatus } from "@/components/hackathon-status-tracker";
 import { useHackathonPanelOpen } from "@/components/hackathon-panel-open";
 import { trackEvent, type HackathonCardAction } from "@/lib/analytics/events";
 import { coverImageAttributes } from "@/lib/hackathons/cover-image";
+import { useCoverTone } from "@/lib/hackathons/cover-tone";
 import { hackathonLogoSrc } from "@/lib/hackathons/logo-hosts";
 import type { HackathonSourceBadge } from "@/lib/hackathons/source-badges";
 import { useTrackStatus } from "@/lib/hackathons/use-track-status";
@@ -51,8 +52,8 @@ export type HackathonCardData = {
   location: string;
   name: string;
   slug?: string | null;
-  /* Where the listing came from. Cover cards show its label when asked to
-     (showSource); null reads as "Other". */
+  /* Where the listing came from. The bookmark card shows its label and
+     analytics records it; cover cards don't display it. */
   source?: HackathonSourceBadge | null;
   startsAt?: string | null;
   tags?: string[];
@@ -296,7 +297,7 @@ const cardStages: { value: TrackableStatus; label: string }[] = [
   { value: "attending", label: "Attending" },
 ];
 
-const cardStatusStackClassName = "mt-auto flex min-w-0 flex-col items-start gap-1 pt-8";
+const cardStatusStackClassName = "flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1";
 
 const cardLabelClassName =
   "font-mono text-[10px] font-medium uppercase tracking-[0.12em] @[26rem]:text-[11px]";
@@ -387,105 +388,36 @@ function CardStatusStack({
   );
 }
 
-/* Title-cases a three-letter month token, e.g. "SEP"/"sep" -> "Sep". */
-function toMonthLabel(month: string) {
-  return `${month[0]?.toUpperCase() ?? ""}${month.slice(1).toLowerCase()}`;
-}
+/* Keep date-only metadata stable across server and browser timezones. Short
+   month names so a cross-month range ("Nov 29 to Dec 6 · Sunday") fits on
+   one line of a four-column card. */
+function cardDateLabel(hackathon: HackathonCardData) {
+  const start = hackathon.startsAt ? new Date(hackathon.startsAt) : null;
+  const end = hackathon.endsAt ? new Date(hackathon.endsAt) : null;
 
-/* The card's big date block renders differently depending on the span:
-   - single    one day — month on top, day below ("Sep" / "30")
-   - sameMonth a range within one month — month on top, "start–end" below
-   - multiMonth a range crossing months — "Sep 30" / "Oct 2", no dash
-   - raw       anything we can't parse, shown verbatim on one line */
-type ParsedDate =
-  | { kind: "raw"; text: string }
-  | { kind: "single"; month: string; day: string }
-  | { kind: "sameMonth"; month: string; startDay: string; endDay: string }
-  | { kind: "multiMonth"; startMonth: string; startDay: string; endMonth: string; endDay: string };
-
-function splitDateRange(date: string): ParsedDate {
-  const normalized = date.replace(/\s+/g, " ").trim();
-  // month day [ - [month] day ] — the second month is optional (same-month
-  // ranges omit it) and now captured so cross-month spans keep both months.
-  const match = normalized.match(/^([A-Za-z]{3})\s+(\d{1,2})(?:\s*-\s*(?:([A-Za-z]{3})\s+)?(\d{1,2}))?/);
-
-  if (!match) {
-    return { kind: "raw", text: normalized };
+  if (!start || Number.isNaN(start.getTime())) {
+    return hackathon.date;
   }
 
-  const startMonthRaw = match[1] ?? "";
-  const startDay = match[2] ?? normalized;
-  const endMonthRaw = match[3] ?? null;
-  const endDay = match[4] ?? null;
-  const month = toMonthLabel(startMonthRaw);
+  const sameYear = !end || start.getUTCFullYear() === end.getUTCFullYear();
+  const formatDay = (date: Date) => date.toLocaleDateString("en-US", {
+    timeZone: "UTC",
+    month: "short",
+    day: "numeric",
+    ...(!sameYear ? { year: "numeric" as const } : {}),
+  });
+  let range = formatDay(start);
 
-  if (!endDay) {
-    return { kind: "single", month, day: startDay };
+  if (end && !Number.isNaN(end.getTime()) && end.getTime() > start.getTime()) {
+    const sameMonth = sameYear && start.getUTCMonth() === end.getUTCMonth();
+    const sameDay = sameMonth && start.getUTCDate() === end.getUTCDate();
+    if (!sameDay) {
+      range += ` to ${sameMonth ? end.getUTCDate() : formatDay(end)}`;
+    }
   }
 
-  if (endMonthRaw && endMonthRaw.toLowerCase() !== startMonthRaw.toLowerCase()) {
-    return {
-      kind: "multiMonth",
-      startMonth: month,
-      startDay,
-      endMonth: toMonthLabel(endMonthRaw),
-      endDay,
-    };
-  }
-
-  return { kind: "sameMonth", month, startDay, endDay };
-}
-
-/* Weekday of the start date, e.g. "SATURDAY". Derived from the ISO startsAt in
-   UTC so server and client render the same string regardless of timezone. */
-function getWeekday(startsAt?: string | null) {
-  if (!startsAt) {
-    return null;
-  }
-
-  const parsed = new Date(startsAt);
-
-  if (Number.isNaN(parsed.getTime())) {
-    return null;
-  }
-
-  return parsed.toLocaleDateString("en-US", { timeZone: "UTC", weekday: "long" });
-}
-
-/* Renders the big date block: weekday in small caps up top, then the bold
-   month on its own row with the day (or "start–end" range) beneath it.
-   Cross-month ranges keep both months: "Sep 30" / "– Oct 2". */
-function CardDate({ parsed, weekday }: { parsed: ParsedDate; weekday: string | null }) {
-  const lineClass = "text-[1.25rem] leading-[1.05] tracking-[-0.05em] @[26rem]:text-[1.5rem]";
-
-  const lines =
-    parsed.kind === "raw"
-      ? [parsed.text]
-      : parsed.kind === "single"
-        ? [parsed.month, parsed.day]
-        : parsed.kind === "sameMonth"
-          ? [parsed.month, `${parsed.startDay}–${parsed.endDay}`]
-          : [`${parsed.startMonth} ${parsed.startDay}`, `– ${parsed.endMonth} ${parsed.endDay}`];
-
-  return (
-    <div>
-      {weekday ? (
-        <span className="block font-mono text-[10px] font-medium uppercase tracking-[0.14em] text-ink/60">
-          {weekday}
-        </span>
-      ) : null}
-      <div className="mt-2.5 font-sans font-bold text-ink">
-        {lines.map((line, index) => (
-          <span
-            className={index === 0 ? `line-clamp-2 ${lineClass}` : `mt-0.5 block whitespace-nowrap ${lineClass}`}
-            key={index}
-          >
-            {line}
-          </span>
-        ))}
-      </div>
-    </div>
-  );
+  const weekday = start.toLocaleDateString("en-US", { timeZone: "UTC", weekday: "long" });
+  return `${range} · ${weekday}`;
 }
 
 function themeTagsFromDescription(description?: string | null) {
@@ -536,15 +468,23 @@ function BookmarkCardLogo({ hackathon, preview }: { hackathon: HackathonCardData
   );
 }
 
-/* The 2:1 cover photo. A plain <img> rather than next/image: covers are never
+/* The square cover photo. A plain <img> rather than next/image: covers are never
    sent through the image optimizer, and next/image's `unoptimized` mode cannot
-   emit a srcset. With thumbnails the browser picks the 640w or 1280w WebP for
+   emit a srcset. With thumbnails the browser picks the 600w or 1200w WebP for
    the slot; without them, or if a thumbnail fails to load, it shows the
    organizer's original. The attributes match what next/image rendered before
    (lazy, async decode, absolutely filling the cover), so the look is the same.
-   The page's preload hint is built from the same coverImageAttributes(). */
+   The page's preload hint is built from the same coverImageAttributes().
+
+   Covers show in black and white unless the viewer picked Color on the
+   catalog's Gray / Color switch (see cover-tone.ts). Gray is applied here by
+   the browser (CSS `grayscale`) rather than baked into the uploaded files:
+   the filter runs on the GPU, so a full grid switches within a frame and
+   nothing new downloads. It covers the original too, so a card without
+   thumbnails matches. */
 function CardCoverImage({ hackathon }: { hackathon: HackathonCardData }) {
   const [useOriginal, setUseOriginal] = useState(false);
+  const tone = useCoverTone();
   const cover = coverImageAttributes(hackathon, useOriginal);
 
   if (!cover) {
@@ -558,7 +498,7 @@ function CardCoverImage({ hackathon }: { hackathon: HackathonCardData }) {
     // eslint-disable-next-line @next/next/no-img-element -- see the comment above.
     <img
       alt={`${hackathon.name} cover`}
-      className="absolute inset-0 size-full object-cover"
+      className={`absolute inset-0 size-full object-cover ${tone === "gray" ? "grayscale" : ""}`}
       decoding="async"
       loading="lazy"
       onError={cover.srcSet ? () => setUseOriginal(true) : undefined}
@@ -817,10 +757,8 @@ export function HackathonCard({
   compact = false,
   cornerAction,
   hackathon,
-  hideCover = false,
   layout = "cover",
   preview = false,
-  showSource = false,
 }: {
   /* Reports clicks on this card to analytics (catalog grid only). */
   analytics?: HackathonCardAnalytics;
@@ -829,16 +767,9 @@ export function HackathonCard({
   /* Optional footer control, such as the pipeline board's remove button. */
   cornerAction?: ReactNode;
   hackathon: HackathonCardData;
-  /* The catalog's Simple view: no cover band at all, picture or wash, so the
-     card starts at the date/name grid. */
-  hideCover?: boolean;
   /* The bookmark page keeps the original compact, square-logo card design. */
   layout?: "cover" | "bookmark";
   preview?: boolean;
-  /* Shows where the listing came from (MLH, Devpost, User entered, …) above
-     the name. Off on surfaces that don't load sources, so a missing source
-     there isn't mislabeled "Other". */
-  showSource?: boolean;
 }) {
   if (layout === "bookmark") {
     return (
@@ -850,14 +781,13 @@ export function HackathonCard({
     );
   }
 
-  const date = splitDateRange(hackathon.date);
-  const weekday = getWeekday(hackathon.startsAt);
+  const dateLabel = cardDateLabel(hackathon);
   const countryDisplay = hackathon.country ? getCountryDisplay(hackathon.country) : null;
   const locationLine = [countryDisplay?.label, hackathon.location].filter(Boolean).join(", ");
   const streak = SHOW_CARD_STREAK ? getCardStreak(hackathon.name) : null;
   /* A cover with no image gets a seeded two-bloom wash instead, whatever
      SHOW_CARD_STREAK says: it stands in for the missing picture. */
-  const coverStreak = hideCover || hackathon.image ? null : getCoverWash(hackathon.name);
+  const coverStreak = hackathon.image ? null : getCoverWash(hackathon.name);
   const handleTrackedClick =
     analytics && !preview ? (event: MouseEvent<HTMLElement>) => trackCardClick(event, hackathon, analytics) : undefined;
 
@@ -866,8 +796,6 @@ export function HackathonCard({
       onAuxClickCapture={handleTrackedClick}
       onClickCapture={handleTrackedClick}
       className={`card-spotlight group @container relative flex w-full max-w-[56rem] min-w-0 flex-col overflow-hidden rounded-lg ${
-        preview ? "" : "card-spotlight-grow"
-      } ${
         /* Past editions read as faded — dimmed just enough to signal "already
            happened" without hurting text legibility. Hover restores full
            strength so the card is still easy to inspect. */
@@ -882,56 +810,53 @@ export function HackathonCard({
           7px is the card's 8px radius less its 1px border, so the top corners
           follow the card's inner edge exactly. The bottom corners stay square
           so the cover meets the divider beneath it flush. */}
-      {hideCover ? null : (
-        <div
-          className={`relative shrink-0 overflow-hidden rounded-t-[7px] ${
-            compact ? "aspect-[5/2]" : "aspect-[2/1]"
-          }`}
-        >
-          {hackathon.image ? (
-            <CardCoverImage hackathon={hackathon} />
-          ) : coverStreak ? (
-            /* No image: a brown-to-color gradient and its grain fill the
-               cover, with the full name set as a title in the top-left corner.
-               The name is aria-hidden because the card's h2 already says it. */
+      <div
+        className={`relative shrink-0 overflow-hidden rounded-t-[7px] ${
+          /* Square, the shape of the thumbnails and of most organizer
+             covers. The pipeline board's compact cards keep a short band so
+             a column of them stays scannable. */
+          compact ? "aspect-[5/2]" : "aspect-square"
+        }`}
+      >
+        {hackathon.image ? (
+          <CardCoverImage hackathon={hackathon} />
+        ) : coverStreak ? (
+          /* No image: a brown-to-color gradient and its grain fill the
+             cover, with the full name set as a title in the top-left corner.
+             The name is aria-hidden because the card's h2 already says it. */
+          <span
+            aria-hidden="true"
+            className="relative block size-full bg-paper"
+            style={{ backgroundImage: coverStreak.wash }}
+          >
             <span
-              aria-hidden="true"
-              className="relative block size-full bg-paper"
-              style={{ backgroundImage: coverStreak.wash }}
+              className="pointer-events-none absolute inset-0 opacity-70 mix-blend-overlay"
+              style={{
+                backgroundImage: STREAK_NOISE_URI,
+                maskImage: coverStreak.mask,
+                WebkitMaskImage: coverStreak.mask,
+              }}
+            />
+            <span
+              className={`absolute left-4 top-4 max-w-[80%] text-left text-[1.6rem] font-semibold leading-[1.05] tracking-[-0.045em] text-[#f3ece1] @[26rem]:left-5 @[26rem]:top-5 @[26rem]:text-[2rem] ${
+                compact ? "line-clamp-2" : "line-clamp-3"
+              }`}
             >
-              <span
-                className="pointer-events-none absolute inset-0 opacity-70 mix-blend-overlay"
-                style={{
-                  backgroundImage: STREAK_NOISE_URI,
-                  maskImage: coverStreak.mask,
-                  WebkitMaskImage: coverStreak.mask,
-                }}
-              />
-              <span
-                className={`absolute left-4 top-4 max-w-[80%] text-left text-[1.6rem] font-semibold leading-[1.05] tracking-[-0.045em] text-[#f3ece1] @[26rem]:left-5 @[26rem]:top-5 @[26rem]:text-[2rem] ${
-                  compact ? "line-clamp-2" : "line-clamp-3"
-                }`}
-              >
-                {hackathon.name}
-              </span>
+              {hackathon.name}
             </span>
-          ) : null}
-        </div>
-      )}
+          </span>
+        ) : null}
+      </div>
 
-      {/* The tinted wash (when SHOW_CARD_STREAK is on) is the grid's own background so it paints under the
-          columns' text; only the grain rides above as an overlay. The grid's
-          top rule is the line under the cover, drawn here rather than on the
+      {/* The tinted wash (when SHOW_CARD_STREAK is on) is the body's own
+          background so it paints under the text; only the grain rides above
+          as an overlay. The body's top rule is the line under the cover, drawn here rather than on the
           cover so it spans the card's full width. A
           shade darker than the card's other lines so it reads as the main
           divide. Like every inner line it is a spotlight rule laid over a
-          transparent border, so layout keeps the border's 1px. With the cover
-          hidden there is nothing to divide, so the rule goes too and the
-          card's own outline is the top edge. */}
+          transparent border, so layout keeps the border's 1px. */}
       <div
-        className={`relative grid min-w-0 flex-1 grid-cols-[6.5rem_minmax(0,1fr)] @[26rem]:grid-cols-[8.5rem_minmax(0,1fr)] ${
-          hideCover ? "" : "border-t border-transparent"
-        }`}
+        className="relative flex min-w-0 flex-1 flex-col border-t border-transparent"
         style={streak ? { backgroundImage: streak.wash } : undefined}
       >
         {streak ? (
@@ -945,64 +870,34 @@ export function HackathonCard({
             }}
           />
         ) : null}
-        {hideCover ? null : (
-          <span
-            aria-hidden="true"
-            className="card-spotlight-rule pointer-events-none absolute inset-x-0 -top-px h-px"
-            data-card-rule="strong"
-          />
-        )}
-        <div className="relative flex min-w-0 flex-col border-r border-transparent px-4 py-6 @[26rem]:px-5 @[26rem]:py-7">
-          <span
-            aria-hidden="true"
-            className="card-spotlight-rule pointer-events-none absolute inset-y-0 -right-px w-px"
-            data-card-rule
-          />
-          <CardDate parsed={date} weekday={weekday} />
-          {hackathon.isPast ? (
-            <span className="mt-4 block font-mono text-[10px] uppercase tracking-[0.12em] text-ink/45">
-              Past edition
-            </span>
-          ) : null}
-          <CardStatusStack
-            hackathonId={hackathon.id}
-            hackathonName={hackathon.name}
-            initialStatus={hackathon.trackedStatus}
-            preview={preview}
-          />
-        </div>
-
+        <span
+          aria-hidden="true"
+          className="card-spotlight-rule pointer-events-none absolute inset-x-0 -top-px h-px"
+          data-card-rule="strong"
+        />
         <div
-          className={`flex min-w-0 flex-col px-5 pb-4 pt-6 @[26rem]:px-7 @[26rem]:pt-7 ${
+          className={`flex min-w-0 flex-1 flex-col px-5 pb-4 pt-9 @[26rem]:px-7 @[26rem]:pt-10.5 ${
             compact ? "min-h-48" : "min-h-72"
           }`}
         >
-          {showSource ? (
-            <span className="mb-2.5 block font-mono text-[11px] font-medium uppercase tracking-[0.1em] text-ink/45">
-              {hackathon.source?.label ?? "Other"}
+          {hackathon.isPast ? (
+            <span className="mb-2.5 block font-mono text-[10px] uppercase tracking-[0.12em] text-ink/45">
+              Past edition
             </span>
           ) : null}
-
           <h2 className="line-clamp-2 text-[1.6rem] font-medium leading-[1.05] tracking-[-0.045em] text-ink @[26rem]:text-[1.9rem]">
             {hackathon.name}
           </h2>
 
-          {locationLine ? (
-            <p className="mt-2 truncate text-[18.2px] leading-[26px] text-ink/60">
-              {countryDisplay ? (
-                <>
-                  <span className={countryDisplay.textClass}>{countryDisplay.label}</span>
-                  {hackathon.location ? ", " : null}
-                </>
-              ) : null}
-              {hackathon.location}
-            </p>
-          ) : null}
+          <div className="mt-2 font-sans text-[19.5px] font-normal leading-[28.5px] text-ink/60">
+            {locationLine ? (
+              <p className="truncate" title={locationLine}>{locationLine}</p>
+            ) : null}
+            <p className="truncate" title={dateLabel}>{dateLabel}</p>
+          </div>
 
-          {/* The blurb sits directly under the location; the footer below takes
-              `mt-auto`, so the leftover height falls between the two and the
-              footer rule still lines up across a row of cards. `mb-5` is the
-              minimum gap when the body is full. */}
+          {/* The footer takes the leftover height, keeping its rule aligned
+              across each row of cards. */}
           {hackathon.descriptionPending ? (
             /* Three of the blurb's four lines, at its line height, so the card
                barely moves when the text lands. */
@@ -1017,8 +912,10 @@ export function HackathonCard({
             </p>
           )}
 
-          {/* Ruled footer: votes on the left; More info (and the board's
-              remove button, when present) on the right. The rule is its own element so the cursor
+          {/* Ruled footer: votes and the Interested / Applied / Attending
+              stages on the left; More info (and the board's remove button,
+              when present) on the right. The left group wraps the stages
+              under the votes on narrow cards. The rule is its own element so the cursor
               spotlight can light the stretch under the pointer. `min-h-8`
               matches the link's and the remove button's own height, so every
               card's footer is one height whether or not either exists and a
@@ -1029,9 +926,15 @@ export function HackathonCard({
               className="card-spotlight-rule pointer-events-none absolute inset-x-0 top-0 h-px"
               data-card-rule
             />
-            <div className="flex min-h-8 items-start justify-end gap-3">
-              <div className="mr-auto">
+            <div className="flex min-h-8 items-center justify-end gap-3">
+              <div className="mr-auto flex min-w-0 flex-wrap items-center gap-x-5 gap-y-2">
                 <CardVotes hackathon={hackathon} preview={preview} />
+                <CardStatusStack
+                  hackathonId={hackathon.id}
+                  hackathonName={hackathon.name}
+                  initialStatus={hackathon.trackedStatus}
+                  preview={preview}
+                />
               </div>
               <CardMoreInfoLink hackathon={hackathon} preview={preview} />
               {cornerAction ? <div className="shrink-0">{cornerAction}</div> : null}

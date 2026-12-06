@@ -46,11 +46,13 @@ describe("HackathonCard cover", () => {
     const image = coverOf(container)!;
 
     expect(image.getAttribute("src")).toBe(SMALL);
-    expect(image.getAttribute("srcset")).toBe(`${SMALL} 640w, ${LARGE} 1280w`);
+    expect(image.getAttribute("srcset")).toBe(`${SMALL} 600w, ${LARGE} 1200w`);
     expect(image.getAttribute("sizes")).toBe(COVER_IMAGE_SIZES);
     expect(image.getAttribute("loading")).toBe("lazy");
     expect(image.getAttribute("decoding")).toBe("async");
     expect(image.className).toContain("object-cover");
+    // Black and white comes from the browser, not the uploaded file.
+    expect(image.className).toContain("grayscale");
   });
 
   it("renders the original, without a srcset, for a cover that has no thumbnails", () => {
@@ -92,7 +94,7 @@ describe("catalog page cover preload", () => {
     const html = renderToStaticMarkup(h("html", null, h("head"), h("body", null, h(PreloadFor, { card: CARD }))));
 
     expect(html).toContain('rel="preload"');
-    expect(html).toContain(`imageSrcSet="${SMALL} 640w, ${LARGE} 1280w"`);
+    expect(html).toContain(`imageSrcSet="${SMALL} 600w, ${LARGE} 1200w"`);
     expect(html).toContain(`imageSizes="${COVER_IMAGE_SIZES}"`);
   });
 });

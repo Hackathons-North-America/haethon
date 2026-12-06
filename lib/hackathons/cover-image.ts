@@ -11,17 +11,19 @@
 
 import { hackathonLogoSrc } from "@/lib/hackathons/logo-hosts";
 
-/* 2:1, the cover's aspect ratio. Both are made for every cover. */
+/* Square, the cover's aspect ratio. Both are made for every cover. 1200 is
+   the size most organizer covers arrive at (Luma's default), so the large
+   one is rarely upscaled. */
 export const COVER_THUMBNAIL_SIZES = {
-  small: { width: 640, height: 320 },
-  large: { width: 1280, height: 640 },
+  small: { width: 600, height: 600 },
+  large: { width: 1200, height: 1200 },
 } as const;
 
 /* The cover's rendered width in each catalog layout (components/
-   hackathon-search.tsx): one column on phones, two from 640px and three from
-   90rem. Overestimates slightly (it ignores the sidebar and gutters), which
-   only ever errs toward the sharper file. */
-export const COVER_IMAGE_SIZES = "(min-width: 90rem) 33vw, (min-width: 640px) 50vw, 100vw";
+   hackathon-search.tsx): one column on phones, two from 640px and four from
+   80rem. Overestimates slightly (it ignores the gutters), which only ever
+   errs toward the sharper file. */
+export const COVER_IMAGE_SIZES = "(min-width: 80rem) 25vw, (min-width: 640px) 50vw, 100vw";
 
 export type CoverImageCard = {
   id: string;
