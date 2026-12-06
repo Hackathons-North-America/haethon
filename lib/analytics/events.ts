@@ -11,10 +11,12 @@ export type HackathonCardAction =
   | "open_website"
   /* The stretched link, for listings with no site: our detail panel. */
   | "open_details"
-  /* The footer's "More info" arrow: our detail panel. */
-  | "more_info"
-  /* Interested / Applied / Attending. */
-  | "track_stage";
+  /* Interested / Applied / Attending in the status menu, or its Clear. */
+  | "track_stage"
+  /* The status menu's Google Calendar or Outlook link. */
+  | "add_to_calendar"
+  /* The status menu's Chat on Discord link. */
+  | "open_discord";
 
 /* Every element of the search bar a click can land on. */
 export type SearchBarElement =

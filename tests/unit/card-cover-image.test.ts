@@ -51,8 +51,8 @@ describe("HackathonCard cover", () => {
     expect(image.getAttribute("loading")).toBe("lazy");
     expect(image.getAttribute("decoding")).toBe("async");
     expect(image.className).toContain("object-cover");
-    // Black and white comes from the browser, not the uploaded file.
-    expect(image.className).toContain("grayscale");
+    // Covers always show in full color.
+    expect(image.className).not.toContain("grayscale");
   });
 
   it("renders the original, without a srcset, for a cover that has no thumbnails", () => {

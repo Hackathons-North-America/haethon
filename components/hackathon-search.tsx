@@ -23,7 +23,6 @@ import { WatercolorBackdrop } from "@/components/watercolor-backdrop";
 import { trackEvent } from "@/lib/analytics/events";
 import type { SearchBarElement, SearchTrigger } from "@/lib/analytics/events";
 import type { GeoPoint } from "@/lib/geo";
-import { setCoverTone, useCoverTone, type CoverTone } from "@/lib/hackathons/cover-tone";
 import {
   fillCardsFromSnapshot,
   loadCatalogDescriptions,
@@ -218,44 +217,6 @@ const SegmentPill = dynamic(
   { ssr: false }
 );
 
-const coverToneOptions: { label: string; value: CoverTone }[] = [
-  { label: "Gray", value: "gray" },
-  { label: "Color", value: "color" },
-];
-
-/* Gray / Color beside the grid's heading: whether card covers show in black
-   and white or full color. The choice is remembered per browser and every
-   card surface follows it (see cover-tone.ts). */
-function CoverToneToggle() {
-  const value = useCoverTone();
-
-  return (
-    <div
-      aria-label="Cover colors"
-      className="inline-flex shrink-0 rounded-full p-0.5"
-      role="group"
-    >
-      {coverToneOptions.map((option) => {
-        const active = option.value === value;
-
-        return (
-          <button
-            aria-pressed={active}
-            className={`min-h-8 rounded-full px-3 font-mono text-[11px] font-semibold uppercase tracking-[0.12em] transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-pine/35 ${
-              active ? "bg-ink text-paper" : "text-ink/55 hover:text-ink"
-            }`}
-            key={option.value}
-            onClick={() => setCoverTone(option.value)}
-            type="button"
-          >
-            {option.label}
-          </button>
-        );
-      })}
-    </div>
-  );
-}
-
 /* Stand-ins for the grid while the first page is on its way (a filtered URL
    opened directly). Sized like a cover card so the page doesn't jump. */
 function CatalogSkeleton() {
@@ -268,7 +229,7 @@ function CatalogSkeleton() {
     >
       {Array.from({ length: 8 }, (_, index) => (
         <div aria-hidden="true" className="motion-safe:animate-pulse" key={index}>
-          <div className="aspect-square rounded-[4px] bg-ink/[0.06]" />
+          <div className="aspect-square bg-ink/[0.06]" />
           <div className="mt-3.5 h-6 w-2/3 rounded-sm bg-ink/[0.06]" />
           <div className="mt-2.5 h-3 w-2/5 rounded-sm bg-ink/[0.06]" />
           <div className="mt-2.5 h-3 w-full rounded-sm bg-ink/[0.06]" />
@@ -1592,12 +1553,9 @@ export function HackathonSearch({
             the 32px inset there rather than growing it, so the narrower cards
             keep their width. */}
         <div className="mx-auto max-w-[1800px] sm:px-4 min-[80rem]:px-8">
-          <div className="mb-7 flex flex-wrap items-center gap-x-4 gap-y-2">
-            <h1 className="font-serif text-[19.5px] font-semibold tracking-[-0.02em] text-ink sm:text-[23.4px]">
-              Upcoming hackathons
-            </h1>
-            <CoverToneToggle />
-          </div>
+          <h1 className="mb-7 font-serif text-[19.5px] font-semibold tracking-[-0.02em] text-ink sm:text-[23.4px]">
+            Upcoming hackathons
+          </h1>
 
           {!activeFilters && originCountryCode && sort === "soonest" ? (
             <p className="mb-6 -mt-3 text-sm leading-5 text-ink/50">
